@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { acknowledge, advance, choose, newGame, setPolicies, type NewGameConfig } from "../engine/game";
+import { acknowledge, advance, choose, newGame, renameFleetClass, setPolicies, type NewGameConfig } from "../engine/game";
 import type { AppliedDeltas } from "../engine/effects";
 import { eventById } from "../engine/sim";
 import type { GameState, Policies } from "../engine/types";
@@ -114,6 +114,7 @@ export function App() {
       onQuit={() => { setScreen("title"); }}
       onNewGame={() => { clearAutosave(); setGame(null); setScreen("setup"); }}
       onLoad={load}
+      onRename={(id, name) => setGame(renameFleetClass(game, id, name))}
     />
   );
 }

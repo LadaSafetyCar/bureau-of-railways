@@ -72,17 +72,31 @@ export function capitalGrant(s: GameState): number {
   return Math.round(15 + 0.9 * s.stats.govt + 0.4 * s.government.railAttitude);
 }
 
+const num = (v: unknown) => (typeof v === "number" ? v : 0);
+
+/** Where each hidden system settles if left alone: policy plus permanent assets. */
+export function equilibrium(s: GameState): Record<"signalling" | "track" | "fleet" | "crew", number> {
+  const m = s.policies.maintenance;
+  return {
+    signalling: clamp(38 + num(s.flags.eq_signalling)),
+    track: clamp({ lean: 36, standard: 48, intensive: 60 }[m] + num(s.flags.eq_track)),
+    fleet: clamp(56 - 30 * oldFleetShare(s) + { lean: -8, standard: 0, intensive: 7 }[m] + num(s.flags.eq_fleet)),
+    crew: clamp({ freeze: 35, steady: 55, expand: 72 }[s.policies.recruitment]),
+  };
+}
+
 /** Where each headline stat drifts toward if nothing else happens. */
 export function driftTargets(s: GameState): Record<HeadlineStat, number> {
   const sys = s.systems;
   const o = otp(s);
   const safety = 0.35 * sys.culture + 0.25 * sys.signalling + 0.2 * sys.track + 0.2 * sys.fleet;
-  const trust = (o - 60) * 2 + 0.4 * s.stats.safety + 10 - (s.policies.fares === "above" ? 5 : 0) +
+  // Calibrated so real-world Sydney (on-time ~93%, safety ~70) lands near 70 trust.
+  const trust = 20 + (o - 75) * 1.5 + 0.35 * s.stats.safety - (s.policies.fares === "above" ? 5 : 0) +
     (s.policies.fares === "freeze" ? 3 : 0);
   const morale = 30 + { freeze: -6, steady: 0, expand: 6 }[s.policies.recruitment] +
     { lean: -4, standard: 0, intensive: 3 }[s.policies.maintenance] -
     (sys.crew < 50 ? (50 - sys.crew) * 0.5 : 0) + (sys.culture - 25) * 0.3 +
-    (typeof s.flags.moraleBase === "number" ? s.flags.moraleBase : 0);
+    Math.max(0, o - 85) * 0.8 + num(s.flags.moraleBase);
   const govt = 0.4 * s.stats.trust + 0.25 * s.stats.safety + 0.2 * s.government.railAttitude + 8 -
     (s.cash < 0 ? 20 : 0);
   return {
@@ -151,13 +165,15 @@ function runElection(s: GameState, year: number, baseIncumbentChance: number) {
 export function tickMonth(s: GameState): void {
   s.date = addMonths(s.date, 1);
   const sys = s.systems;
-  const pol = s.policies;
 
   // Network wear and standing policies.
-  sys.signalling = clamp(sys.signalling - 0.1);
-  sys.track = clamp(sys.track + { lean: -0.35, standard: -0.12, intensive: 0.15 }[pol.maintenance]);
-  sys.fleet = clamp(sys.fleet - 0.1 - 0.3 * oldFleetShare(s) + { lean: -0.15, standard: 0, intensive: 0.15 }[pol.maintenance]);
-  sys.crew = clamp(sys.crew + { freeze: -0.35, steady: -0.05, expand: 0.35 }[pol.recruitment]);
+  // Each system drifts 2% a month toward an equilibrium set by policy and by the
+  // permanent assets built so far. Projects lift a system above it; without renewal it sinks back.
+  const eq = equilibrium(s);
+  sys.signalling = clamp(sys.signalling + (eq.signalling - sys.signalling) * 0.02);
+  sys.track = clamp(sys.track + (eq.track - sys.track) * 0.02);
+  sys.fleet = clamp(sys.fleet + (eq.fleet - sys.fleet) * 0.02);
+  sys.crew = clamp(sys.crew + (eq.crew - sys.crew) * 0.03);
   if (s.stats.morale < 30) sys.culture = clamp(sys.culture - 0.05);
   for (const k of SYSTEM_STATS) sys[k] = round1(sys[k]);
 
@@ -175,6 +191,11 @@ export function tickMonth(s: GameState): void {
     if (p.monthsLeft <= 0) {
       s.projects = s.projects.filter((x) => x !== p);
       applyEffects(s, p.onComplete, { tags: p.tags });
+      // Half of what a project adds to the network becomes permanent (new assets, not just a refresh).
+      for (const k of ["signalling", "track", "fleet"] as const) {
+        const gain = p.onComplete[k];
+        if (gain && gain > 0) s.flags[`eq_${k}`] = round1(num(s.flags[`eq_${k}`]) + gain * 0.5);
+      }
       s.completedProjects.push({ id: p.id, name: p.name, date: { ...s.date }, legacy: p.legacy ?? 0 });
       s.news.unshift({ date: { ...s.date }, text: `${p.name} completed${p.delays ? ` (${p.delays} month${p.delays === 1 ? "" : "s"} late)` : ""}.`, tone: "good" });
     }

@@ -42,6 +42,8 @@ export interface Policies {
 export interface FleetClass {
   id: string;
   name: string;
+  /** The real model name, kept when the player renames the class. */
+  model?: string;
   /** Manufacturer family, used for the "zoo fleet" penalty. */
   family: string;
   cars: number;

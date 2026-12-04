@@ -44,6 +44,7 @@ interface Props {
   onQuit: () => void;
   onNewGame: () => void;
   onLoad: (s: GameState) => void;
+  onRename: (id: string, name: string) => void;
 }
 
 export function Desk(p: Props) {
@@ -148,7 +149,10 @@ export function Desk(p: Props) {
                   <thead><tr><th>Class</th><th>Maker family</th><th>Cars</th><th>Age</th><th>Role</th></tr></thead>
                   <tbody>
                     {s.fleet.map((f) => (
-                      <tr key={f.id}><td>{f.name}</td><td>{f.family}</td><td>{f.cars}</td><td>{s.date.year - f.builtYear}</td><td>{f.role}</td></tr>
+                      <tr key={f.id}>
+                        <td><FleetName name={f.name} model={f.model} onRename={(n) => p.onRename(f.id, n)} /></td>
+                        <td>{f.family}</td><td>{f.cars}</td><td>{s.date.year - f.builtYear}</td><td>{f.role}</td>
+                      </tr>
                     ))}
                   </tbody>
                 </table>
@@ -226,5 +230,27 @@ function PolicySelect({ label, value, options, onChange }: {
         {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
       </select>
     </label>
+  );
+}
+
+/** Train class name with an inline rename. Clearing the box restores the real model name. */
+function FleetName({ name, model, onRename }: { name: string; model?: string; onRename: (n: string) => void }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(name);
+  if (editing) {
+    return (
+      <form className="rename" onSubmit={(e) => { e.preventDefault(); onRename(draft); setEditing(false); }}>
+        <input autoFocus value={draft} maxLength={60} placeholder={model ?? name} onChange={(e) => setDraft(e.target.value)} />
+        <button type="submit">Save</button>
+        <button type="button" onClick={() => setEditing(false)}>Cancel</button>
+      </form>
+    );
+  }
+  return (
+    <span className="fleet-name">
+      {name}
+      {model && model !== name && <span className="muted small"> ({model})</span>}
+      <button className="link small" title="Rename this class" onClick={() => { setDraft(name); setEditing(true); }}>Rename</button>
+    </span>
   );
 }

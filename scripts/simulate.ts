@@ -1,7 +1,9 @@
 // Plays many games with simple bot strategies and prints outcomes. Used for balance checks.
 //   npm run sim            -> summary table
 //   npm run sim -- verbose -> one game's month-by-month log
-import { acknowledge, advance, choiceAvailable, choose, newGame } from "../src/engine/game";
+import { acknowledge, advance, choiceAvailable, choose, newGame, setPolicies } from "../src/engine/game";
+import { CAMPAIGN_END } from "../src/content/history";
+import { addMonths, monthIndex } from "../src/engine/dates";
 import { formatDate } from "../src/engine/dates";
 import { eventById } from "../src/engine/sim";
 import { score } from "../src/engine/score";
@@ -15,11 +17,51 @@ const strategies: Record<string, Strategy> = {
   random: (s, n, g) => (s.date.year * 13 + s.date.month * 7 + g) % n,
 };
 
-export function play(seed: number, strat: Strategy, verbose = false, bg = "engineer", ch = "straight") {
-  let s = newGame({ ceoName: "Bot", background: bg, character: ch, mode: "realist", seed });
-  for (let guard = 0; guard < 500 && !s.over; guard++) {
+export interface PlayOptions { full?: boolean; managePolicies?: boolean }
+
+/** Best-play bot policies: spend on maintenance and crews when the cash allows. */
+function manage(s: GameState): GameState {
+  const rich = s.cash > 150, poor = s.cash < 40;
+  return setPolicies(s, {
+    maintenance: rich ? "intensive" : poor ? "lean" : "standard",
+    recruitment: rich || s.systems.crew < 50 ? "expand" : poor ? "freeze" : "steady",
+    fares: "cpi",
+  });
+}
+
+/** Plays a few months ahead with simple choices, to judge a decision. */
+function rollout(s: GameState, months: number): GameState {
+  const until = monthIndex(addMonths(s.date, months));
+  for (let guard = 0; guard < 200 && !s.over && monthIndex(s.date) < until; guard++) {
     const top = s.queue[0];
-    if (!top) { s = advance(s); continue; }
+    if (!top) { s = advance(s, 1); continue; }
+    if (top.kind === "event") {
+      const ev = eventById(top.eventId);
+      const i = ev.choices.findIndex((c) => choiceAvailable(s, c));
+      s = choose(s, i).state;
+    } else if (top.kind === "ending") break;
+    else s = acknowledge(s);
+  }
+  return s;
+}
+
+/** Greedy look-ahead: picks the option with the best score 24 months later. */
+export const lookahead: Strategy = (s, _n) => {
+  const ev = eventById((s.queue[0] as { eventId: string }).eventId);
+  const avail = ev.choices.map((c, i) => [c, i] as const).filter(([c]) => choiceAvailable(s, c));
+  let best = 0, bestScore = -1;
+  avail.forEach(([, i], k) => {
+    const sc = score(rollout(choose(s, i).state, 24)).total + score(choose(s, i).state).total * 0.01;
+    if (sc > bestScore) { bestScore = sc; best = k; }
+  });
+  return best;
+};
+
+export function play(seed: number, strat: Strategy, verbose = false, bg = "engineer", ch = "straight", opts: PlayOptions = {}) {
+  let s = newGame({ ceoName: "Bot", background: bg, character: ch, mode: "realist", seed, endDate: opts.full ? CAMPAIGN_END : undefined });
+  for (let guard = 0; guard < 3000 && !s.over; guard++) {
+    const top = s.queue[0];
+    if (!top) { if (opts.managePolicies) s = manage(s); s = advance(s); continue; }
     if (top.kind === "event") {
       const ev = eventById(top.eventId);
       const avail = ev.choices.map((c, i) => [c, i] as const).filter(([c]) => choiceAvailable(s, c));
@@ -36,12 +78,18 @@ export function play(seed: number, strat: Strategy, verbose = false, bg = "engin
 
 const isMain = process.argv[1]?.includes("simulate");
 const verbose = process.argv.includes("verbose");
+const full = process.argv.includes("full");
 if (isMain && verbose) {
   const s = play(7, strategies.random, true);
   console.log(score(s), s.stats, s.systems, Math.round(s.cash));
 } else if (isMain) {
-  for (const [name, strat] of Object.entries(strategies)) {
-    const results = Array.from({ length: 40 }, (_, i) => play(i + 1, strat));
+  const all: [string, Strategy, boolean][] = [
+    ...Object.entries(strategies).map(([n, st]) => [n, st, false] as [string, Strategy, boolean]),
+    ["best", lookahead, true],
+  ];
+  for (const [name, strat, managed] of all) {
+    const n = name === "best" ? 12 : 40;
+    const results = Array.from({ length: n }, (_, i) => play(i + 1, strat, false, "engineer", "straight", { full, managePolicies: managed }));
     const avg = (f: (s: GameState) => number) => (results.reduce((n, s) => n + f(s), 0) / results.length).toFixed(1);
     const scores = results.map((s) => score(s).total);
     console.log(

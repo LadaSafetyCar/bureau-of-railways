@@ -29,7 +29,8 @@ export function tierFor(total: number): Tier {
 }
 
 export function score(s: GameState): ScoreBreakdown {
-  const reliability = clamp((otp(s) - 60) * 2.5);
+  // 93% on time (Sydney in the late 2010s, mid-table internationally) scores 65; 98% scores 90.
+  const reliability = clamp((otp(s) - 80) * 5);
   const finance = s.cash >= 0 ? clamp(50 + s.cash / 10) : clamp(30 + s.cash / 10);
   const network = SYSTEM_STATS.reduce((n, k) => n + s.systems[k], 0) / SYSTEM_STATS.length;
   const parts = [

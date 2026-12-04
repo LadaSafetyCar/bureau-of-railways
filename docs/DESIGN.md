@@ -45,13 +45,17 @@ Pressing **Continue** advances month by month until something needs the player, 
 
 ### Hidden systems (0-100)
 
-| System | Start | Monthly wear |
+Each month every system moves 2% of the way (3% for crews) toward an equilibrium:
+
+| System | Start | Equilibrium |
 | --- | --- | --- |
-| Signalling | 40 | -0.1 |
-| Track | 50 | -0.35 / -0.12 / +0.15 under lean, standard and intensive maintenance |
-| Fleet | 45 | -0.1, plus up to -0.3 more as the fleet ages past 30 years |
-| Crews | 55 | -0.35 / -0.05 / +0.35 under freeze, steady and expand recruitment |
-| Safety culture | 15 | slips when Morale is below 30 |
+| Signalling | 40 | 38 |
+| Track | 50 | 36 / 48 / 60 under lean, standard and intensive maintenance |
+| Fleet | 45 | 56, minus up to 30 as the fleet ages past 30 years, ±7 for maintenance |
+| Crews | 55 | 35 / 55 / 72 under freeze, steady and expand recruitment |
+| Safety culture | 15 | no drift; slips when Morale is below 30 |
+
+A completed project raises a system. Half of that gain is also added permanently to the system's equilibrium (new assets). Anything above the equilibrium slowly wears back down, so excellence needs continuous renewal.
 
 ### On-time running
 
@@ -62,8 +66,8 @@ Pressing **Continue** advances month by month until something needs the player, 
 Each month every headline stat moves 5% of the way toward a target:
 
 - Safety: culture, signalling, track and fleet.
-- Trust: on-time running, safety and fare policy.
-- Morale: recruitment, maintenance, crew shortage and culture.
+- Trust: 20 + 1.5 × (on-time − 75) + 0.35 × safety, adjusted for fare policy.
+- Morale: recruitment, maintenance, crew shortage, culture, and pride when on-time running is above 85%.
 - Govt Confidence: trust, safety, the government's rail attitude, and a heavy penalty for being in deficit.
 
 ### Money ($M a month)
@@ -105,7 +109,7 @@ There's one Background (Railway Engineer, Treasury Mandarin, Former Union Organi
 | --- | --- |
 | Safety | 28% |
 | Trust | 22% |
-| Reliability: (OTP − 60) × 2.5 | 15% |
+| Reliability: (OTP − 80) × 5, so 93% on time scores 65 | 15% |
 | Morale | 12% |
 | Govt Confidence | 11% |
 | Finances | 6% |
@@ -152,21 +156,15 @@ The starting position scores about 34.
 
 Politicians are named by office ("the Minister", "the Premier"), not as real people **(guess)**, so the alt-history can drift freely.
 
-## Balance snapshot
+## Balance
 
-From `npm run sim`, 40 games per strategy, at the end of the slice:
+See [BALANCE.md](BALANCE.md) for the research and bot results.
 
-| Bot strategy | Average score | Typical tier |
-| --- | --- | --- |
-| Always the first option (mostly the principled choice) | about 55 | Managed Decline |
-| Random | about 41 | Managed Decline / Cautionary Tale |
-| Always the last option (mostly the cynical choice) | about 29 | Cautionary Tale |
-
-Four years in, a well-run game is climbing out of the hole, not finished.
+In summary: real history lands around Solid, Unremarkable; good play reaches Best in Australia; World Class is possible only with near-perfect play across all 23 years.
 
 ## Roadmap
 
-1. Play-test the slice and tune numbers.
+1. Play-test the slice and tune numbers. Train classes can already be renamed in the Fleet tab.
 2. Extend Realist content to 2026, including:
    - the Epping–Chatswood line (2009)
    - the Sydney Trains / NSW TrainLink split (2013)

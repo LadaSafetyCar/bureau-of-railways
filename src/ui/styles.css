@@ -201,3 +201,8 @@ legend { font-weight: 700; margin-bottom: 0.5em; font-size: 1.05rem; }
   .topbar .menu { margin-left: 0; }
   .card { padding: 16px; overflow-x: auto; }
 }
+
+.fleet-name .link { margin-left: 0.5em; color: var(--navy-2); text-decoration: underline; }
+.rename { display: flex; gap: 4px; flex-wrap: wrap; }
+.rename input { font: inherit; padding: 0.25em 0.4em; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--ink); min-width: 10em; }
+.rename button { padding: 0.2em 0.6em; }

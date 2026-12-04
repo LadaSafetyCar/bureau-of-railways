@@ -119,3 +119,16 @@ describe("scoring", () => {
     expect(score(fresh()).tier.name).toBe("Cautionary Tale");
   });
 });
+
+describe("renaming trains", () => {
+  it("renames a class, keeps the real model, and restores on empty", async () => {
+    const { renameFleetClass } = await import("../src/engine/game");
+    let s = fresh();
+    s = renameFleetClass(s, "T", "Harbour Runner");
+    const t = s.fleet.find((f) => f.id === "T")!;
+    expect(t.name).toBe("Harbour Runner");
+    expect(t.model).toBe("Tangara (T and G sets)");
+    s = renameFleetClass(s, "T", "  ");
+    expect(s.fleet.find((f) => f.id === "T")!.name).toBe("Tangara (T and G sets)");
+  });
+});

@@ -145,6 +145,17 @@ export function setPolicies(state: GameState, policies: Partial<Policies>): Game
   return s;
 }
 
+/** Renames a train class. The real model name is kept in `model`. Empty name restores it. */
+export function renameFleetClass(state: GameState, id: string, name: string): GameState {
+  const s = clone(state);
+  const f = s.fleet.find((x) => x.id === id);
+  if (!f) return s;
+  f.model ??= f.name;
+  const clean = name.trim().slice(0, 60);
+  f.name = clean || f.model;
+  return s;
+}
+
 export function isPastEnd(s: GameState) {
   return monthIndex(s.date) > monthIndex(s.endDate);
 }
