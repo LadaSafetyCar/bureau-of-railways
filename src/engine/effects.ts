@@ -1,4 +1,5 @@
 import { TRAITS } from "../content/traits";
+import { staffFactor } from "./staff";
 import type { AnyStat, Effects, GameState, HeadlineStat, SystemStat, Trait } from "./types";
 import { HEADLINE_STATS, SYSTEM_STATS } from "./types";
 
@@ -33,11 +34,16 @@ function gainMultiplier(s: GameState, stat: AnyStat, tags: string[]): number {
 export function costMultiplier(s: GameState, tags: string[]): number {
   let m = 1;
   for (const t of ceoTraits(s)) for (const tag of tags) m *= t.costMultiplier?.[tag] ?? 1;
+  if (s.staff && (tags.includes("tender") || tags.includes("project"))) m *= 1 - 0.06 * staffFactor(s, "cfo");
   return m;
 }
 
-function shockMultiplier(s: GameState): number {
-  return ceoTraits(s).reduce((m, t) => m * (t.shockMultiplier ?? 1), 1);
+function shockMultiplier(s: GameState, tags: string[]): number {
+  let m = ceoTraits(s).reduce((x, t) => x * (t.shockMultiplier ?? 1), 1);
+  if (!s.staff) return m;
+  if (tags.includes("industrial")) m *= 1 - 0.25 * staffFactor(s, "ir");
+  if (tags.includes("media") || tags.includes("crisis")) m *= 1 - 0.25 * staffFactor(s, "comms");
+  return m;
 }
 
 export type AppliedDeltas = Partial<Record<AnyStat | "cash", number>>;
@@ -61,7 +67,7 @@ export function applyEffects(s: GameState, e: Effects, opts: ApplyOptions = {}):
     if (!opts.raw) {
       real = delta > 0
         ? delta * gainMultiplier(s, stat, tags) * headlineGainFactor(before)
-        : delta * shockMultiplier(s);
+        : delta * shockMultiplier(s, tags);
     }
     s.stats[stat] = round1(clamp(before + real));
     out[stat] = round1(s.stats[stat] - before);

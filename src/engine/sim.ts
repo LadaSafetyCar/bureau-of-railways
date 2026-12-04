@@ -3,7 +3,9 @@ import { ELECTIONS, GOVERNMENT_DEFAULTS } from "../content/history";
 import { EVENTS } from "../content/events";
 import { addMonths, formatDate, inWindow, monthIndex, monthsBetween, sameMonth } from "./dates";
 import { applyEffects, clamp, round1 } from "./effects";
+import { boardDrift, reviewObjectives } from "./board";
 import { chance, pickWeighted } from "./rng";
+import { annualSalaries, checkContracts, developStaff, mail, senderFor, staffFactor } from "./staff";
 import type { GameEvent, GameState, HeadlineStat, Party, Snapshot } from "./types";
 import { SYSTEM_STATS } from "./types";
 
@@ -15,6 +17,7 @@ export function otp(s: GameState): number {
   let v = 70 + 0.25 * (sys.signalling - 50) + 0.2 * (sys.track - 50) + 0.25 * (sys.fleet - 50) + 0.3 * (sys.crew - 50);
   if (s.flags.reliabilityTimetable) v += 6;
   if (s.flags.clearways) v += 4;
+  v += 3 * staffFactor(s, "coo");
   return round1(clamp(v, 40, 98));
 }
 
@@ -46,6 +49,8 @@ export interface BudgetLines {
   maintenance: number;
   zoo: number;
   projects: number;
+  /** CFO's savings (negative if the CFO is weak or the post is vacant). */
+  efficiency: number;
   net: number;
 }
 
@@ -56,14 +61,15 @@ export function budget(s: GameState): BudgetLines {
   const subsidy = 118 + (typeof s.flags.subsidyBoost === "number" ? s.flags.subsidyBoost : 0);
   const overtime = s.systems.crew < 50 ? (50 - s.systems.crew) * 0.3 : 0;
   const staff = 95 + { freeze: -1.5, steady: 0, expand: 3 }[s.policies.recruitment] + overtime +
-    (typeof s.flags.wageDeal === "number" ? s.flags.wageDeal : 0);
+    (typeof s.flags.wageDeal === "number" ? s.flags.wageDeal : 0) + annualSalaries(s) / 12000;
   const maintenance = 45 + { lean: -5, standard: 0, intensive: 6 }[s.policies.maintenance];
   const zoo = zooPenalty(s);
   const projects = s.projects.reduce((n, p) => n + p.monthlyCost, 0);
-  const net = fares + subsidy - staff - maintenance - zoo - projects;
+  const efficiency = 1.2 * staffFactor(s, "cfo");
+  const net = fares + subsidy - staff - maintenance - zoo - projects + efficiency;
   return {
     fares: round1(fares), subsidy, staff: round1(staff), maintenance, zoo,
-    projects: round1(projects), net: round1(net),
+    projects: round1(projects), efficiency: round1(efficiency), net: round1(net),
   };
 }
 
@@ -77,9 +83,10 @@ const num = (v: unknown) => (typeof v === "number" ? v : 0);
 /** Where each hidden system settles if left alone: policy plus permanent assets. */
 export function equilibrium(s: GameState): Record<"signalling" | "track" | "fleet" | "crew", number> {
   const m = s.policies.maintenance;
+  const eng = 4 * staffFactor(s, "engineer");
   return {
-    signalling: clamp(38 + num(s.flags.eq_signalling)),
-    track: clamp({ lean: 36, standard: 48, intensive: 60 }[m] + num(s.flags.eq_track)),
+    signalling: clamp(38 + num(s.flags.eq_signalling) + eng),
+    track: clamp({ lean: 36, standard: 48, intensive: 60 }[m] + num(s.flags.eq_track) + eng),
     fleet: clamp(56 - 30 * oldFleetShare(s) + { lean: -8, standard: 0, intensive: 7 }[m] + num(s.flags.eq_fleet)),
     crew: clamp({ freeze: 35, steady: 55, expand: 72 }[s.policies.recruitment]),
   };
@@ -89,14 +96,15 @@ export function equilibrium(s: GameState): Record<"signalling" | "track" | "flee
 export function driftTargets(s: GameState): Record<HeadlineStat, number> {
   const sys = s.systems;
   const o = otp(s);
-  const safety = 0.35 * sys.culture + 0.25 * sys.signalling + 0.2 * sys.track + 0.2 * sys.fleet;
+  const safety = 0.35 * sys.culture + 0.25 * sys.signalling + 0.2 * sys.track + 0.2 * sys.fleet +
+    5 * staffFactor(s, "safety");
   // Calibrated so real-world Sydney (on-time ~93%, safety ~70) lands near 70 trust.
   const trust = 20 + (o - 75) * 1.5 + 0.35 * s.stats.safety - (s.policies.fares === "above" ? 5 : 0) +
-    (s.policies.fares === "freeze" ? 3 : 0);
+    (s.policies.fares === "freeze" ? 3 : 0) + 4 * staffFactor(s, "comms");
   const morale = 30 + { freeze: -6, steady: 0, expand: 6 }[s.policies.recruitment] +
     { lean: -4, standard: 0, intensive: 3 }[s.policies.maintenance] -
     (sys.crew < 50 ? (50 - sys.crew) * 0.5 : 0) + (sys.culture - 25) * 0.3 +
-    Math.max(0, o - 85) * 0.8 + num(s.flags.moraleBase);
+    Math.max(0, o - 85) * 0.8 + num(s.flags.moraleBase) + 5 * staffFactor(s, "ir");
   const govt = 0.4 * s.stats.trust + 0.25 * s.stats.safety + 0.2 * s.government.railAttitude + 8 -
     (s.cash < 0 ? 20 : 0);
   return {
@@ -155,8 +163,24 @@ function runElection(s: GameState, year: number, baseIncumbentChance: number) {
     s.government.railAttitude = GOVERNMENT_DEFAULTS[winner].railAttitude;
     s.stats.govt = round1((s.stats.govt + 50) / 2 - 5);
     applyEffects(s, { news: { text: `Change of government: ${winner} wins the ${year} state election.`, tone: "neutral" } });
+    mail(s, senderFor(s, "comms"), "A new Minister", `${winner} has won government. The incoming Transport Minister owes us nothing. Expect Government Confidence to start again from neutral.`);
   }
   s.queue.push({ kind: "election", year, winner, changed: !keeps });
+}
+
+// ---------- Quarterly operations report ----------
+
+function opsReport(s: GameState) {
+  const h = s.history;
+  const prev = h[Math.max(0, h.length - 6)];
+  const o = otp(s);
+  const trend = o - prev.otp;
+  mail(s, senderFor(s, "coo"), "Six-monthly operations report",
+    `On-time running is ${Math.round(o)}% (${trend >= 0 ? "up" : "down"} ${Math.abs(Math.round(trend))} points in six months). ` +
+    `Safety stands at ${Math.round(s.stats.safety)}, morale at ${Math.round(s.stats.morale)}. ` +
+    (s.systems.crew < 45 ? "We are short of crews and cancelling services. " : "") +
+    (s.systems.track < 40 ? "Track condition is a growing worry. " : ""),
+    trend >= 0 ? "good" : "bad");
 }
 
 // ---------- The monthly tick ----------
@@ -182,9 +206,13 @@ export function tickMonth(s: GameState): void {
 
   // Projects.
   for (const p of [...s.projects]) {
-    if (p.monthsLeft > 1 && chance(s, p.delayRisk)) {
+    const risk = clamp(p.delayRisk * (1 - 0.5 * staffFactor(s, "engineer")), 0, 0.5);
+    if (p.monthsLeft > 1 && chance(s, risk)) {
       p.delays += 1;
-      if (p.delays === 3) s.news.unshift({ date: { ...s.date }, text: `${p.name} is running late.`, tone: "bad" });
+      if (p.delays === 3) {
+        s.news.unshift({ date: { ...s.date }, text: `${p.name} is running late.`, tone: "bad" });
+        mail(s, senderFor(s, "engineer"), `${p.name} is slipping`, `${p.name} is now three months behind schedule. Every month late is another month of cost.`, "bad");
+      }
       continue;
     }
     p.monthsLeft -= 1;
@@ -197,6 +225,7 @@ export function tickMonth(s: GameState): void {
         if (gain && gain > 0) s.flags[`eq_${k}`] = round1(num(s.flags[`eq_${k}`]) + gain * 0.5);
       }
       s.completedProjects.push({ id: p.id, name: p.name, date: { ...s.date }, legacy: p.legacy ?? 0 });
+      mail(s, senderFor(s, "engineer"), `${p.name} complete`, `${p.name} has been handed over${p.delays ? `, ${p.delays} month${p.delays === 1 ? "" : "s"} late` : " on schedule"}. You should see the benefits from now on.`, "good");
       s.news.unshift({ date: { ...s.date }, text: `${p.name} completed${p.delays ? ` (${p.delays} month${p.delays === 1 ? "" : "s"} late)` : ""}.`, tone: "good" });
     }
   }
@@ -211,6 +240,8 @@ export function tickMonth(s: GameState): void {
     s.flags.monthsInDeficit = ((s.flags.monthsInDeficit as number) || 0) + 1;
   }
 
+  boardDrift(s);
+  if (s.date.month === 4 || s.date.month === 10) opsReport(s);
   s.history.push(snapshot(s));
   queueInterrupts(s);
 }
@@ -221,7 +252,10 @@ function queueInterrupts(s: GameState) {
     s.cash = round1(s.cash + grant);
     s.flags.lastGrant = grant;
     s.queue.push({ kind: "audit", year: s.date.year });
+    developStaff(s);
+    reviewObjectives(s);
   }
+  checkContracts(s);
 
   if (s.mode === "realist") {
     for (const el of ELECTIONS) if (sameMonth(el.date, s.date)) runElection(s, el.date.year, el.incumbentChance);
@@ -241,7 +275,7 @@ function queueInterrupts(s: GameState) {
 
   if (events < 2) {
     // Random incidents: the lower Safety, the more likely; the lower on-time running, the more meltdowns.
-    const serious = Math.pow((100 - s.stats.safety) / 100, 2) * 0.05;
+    const serious = Math.pow((100 - s.stats.safety) / 100, 2) * 0.05 * (1 - 0.4 * staffFactor(s, "safety"));
     const minor = ((100 - otp(s)) / 100) * 0.45;
     let picked: GameEvent | undefined;
     if (chance(s, serious)) picked = pickWeighted(s, eligiblePoolEvents(s, "serious"), (e) => e.weight ?? 1);

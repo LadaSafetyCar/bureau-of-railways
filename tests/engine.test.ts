@@ -72,13 +72,15 @@ describe("game flow", () => {
     for (let seed = 1; seed <= 15; seed++) {
       const s = play(seed, (_s, n) => seed % n);
       expect(s.over).toBe(true);
-      expect(s.date).toEqual({ year: 2007, month: 3 });
+      if (s.sackedReason) expect(s.queue[0].kind).toBe("sacked");
+      else expect(s.date).toEqual({ year: 2007, month: 3 });
       expect(score(s).total).toBeGreaterThanOrEqual(0);
     }
   });
 
   it("runs a January audit every year", () => {
     const s = play(5, () => 0);
+    expect(s.sackedReason).toBeUndefined();
     const audits = s.history.filter((h) => h.date.month === 1).length;
     expect(audits).toBe(4);
   });
@@ -130,5 +132,54 @@ describe("renaming trains", () => {
     expect(t.model).toBe("Tangara (T and G sets)");
     s = renameFleetClass(s, "T", "  ");
     expect(s.fleet.find((f) => f.id === "T")!.name).toBe("Tangara (T and G sets)");
+  });
+});
+
+describe("staff and the Board", () => {
+  it("starts with five executives and no Head of Safety", async () => {
+    const s = fresh();
+    expect(s.staff.safety).toBeNull();
+    expect(Object.values(s.staff).filter(Boolean).length).toBe(5);
+    expect(s.board.objectives.length).toBe(3);
+    expect(s.inbox[0].subject).toMatch(/Welcome/);
+  });
+
+  it("hiring a strong Head of Safety raises the safety drift target", async () => {
+    const { findCandidates, hireCandidate } = await import("../src/engine/game");
+    const { driftTargets } = await import("../src/engine/sim");
+    let s = fresh();
+    const before = driftTargets(s).safety;
+    s = findCandidates(s, "safety");
+    expect(s.candidates.safety?.length).toBe(3);
+    s = hireCandidate(s, "safety", s.candidates.safety![0].id);
+    expect(s.staff.safety).not.toBeNull();
+    expect(driftTargets(s).safety).toBeGreaterThan(before);
+  });
+
+  it("sacking pays severance", async () => {
+    const { sackStaff } = await import("../src/engine/game");
+    const s = fresh();
+    const after = sackStaff(s, "cfo");
+    expect(after.staff.cfo).toBeNull();
+    expect(after.cash).toBeLessThan(s.cash);
+  });
+
+  it("advice is deterministic and points at an available option", async () => {
+    const { advise } = await import("../src/engine/staff");
+    const { eventById } = await import("../src/engine/sim");
+    const s = fresh();
+    const ev = eventById("day_one");
+    const a1 = advise(s, ev, ev.choices.map(() => true));
+    const a2 = advise(s, ev, ev.choices.map(() => true));
+    expect(a1).toEqual(a2);
+    expect(a1!.choiceIndex).toBeGreaterThanOrEqual(0);
+  });
+
+  it("old saves without staff are migrated", () => {
+    const s = fresh() as unknown as Record<string, unknown>;
+    delete s.staff; delete s.board; delete s.inbox;
+    const loaded = deserialize(JSON.stringify(s));
+    expect(loaded.staff.coo).toBeTruthy();
+    expect(loaded.board.objectives.length).toBe(3);
   });
 });

@@ -7,6 +7,9 @@ import { addMonths, monthIndex } from "./dates";
 import { applyEffects, AppliedDeltas, clamp, costMultiplier, round1 } from "./effects";
 import { seedFromString } from "./rng";
 import { eventById, snapshot, tickMonth } from "./sim";
+import { setObjectives } from "./board";
+import { fire, hire, initialTeam, mail, renewContract, searchCandidates } from "./staff";
+import type { Role } from "./types";
 import type { Choice, GameDate, GameState, Mode, Policies } from "./types";
 
 export interface NewGameConfig {
@@ -45,6 +48,11 @@ export function newGame(cfg: NewGameConfig): GameState {
     history: [],
     yearStart: undefined as never,
     over: false,
+    staff: {} as GameState["staff"],
+    candidates: {},
+    inbox: [],
+    nextMessageId: 1,
+    board: { confidence: 40, objectives: [], lastReview: [] },
   };
   for (const id of [cfg.background, cfg.character]) {
     const t = TRAITS[id];
@@ -52,6 +60,12 @@ export function newGame(cfg: NewGameConfig): GameState {
     applyEffects(s, t.start, { raw: true });
   }
   s.news = [{ date: { ...s.date }, text: "Waterfall: seven dead after an outbound Tangara derails south of Waterfall station. The CEO has resigned.", tone: "bad" }];
+  s.staff = initialTeam(s);
+  setObjectives(s);
+  mail(s, "Chair of the RailCorp Board", "Welcome, and our expectations",
+    "Thank you for taking this on at the worst possible moment. The Board will review your performance every January. " +
+    "For this first year we expect you to:\n\n" + s.board.objectives.map((o) => `• ${o.text}`).join("\n") +
+    "\n\nYou have no Head of Safety: your predecessor's appointee resigned with them. We suggest you fix that first.", "neutral");
   s.yearStart = snapshot(s);
   s.history.push(snapshot(s));
   // The first month opens with the day-one briefing.
@@ -129,13 +143,49 @@ export function acknowledge(state: GameState): GameState {
   const s = clone(state);
   const top = s.queue[0];
   if (!top) return s;
-  if (top.kind === "ending") {
+  if (top.kind === "ending" || top.kind === "sacked") {
     s.over = true;
     return s;
   }
   if (top.kind === "event") throw new Error("Events need a choice");
+  if (top.kind === "contract") throw new Error("Contracts need a decision");
   if (top.kind === "audit") s.yearStart = snapshot(s);
   s.queue.shift();
+  return s;
+}
+
+/** Renew or release an executive whose contract has ended. */
+export function decideContract(state: GameState, renew: boolean): GameState {
+  const s = clone(state);
+  const top = s.queue[0];
+  if (top?.kind !== "contract") throw new Error("No contract decision pending");
+  const role = (Object.keys(s.staff) as Role[]).find((r) => s.staff[r]?.id === top.staffId);
+  if (role) renewContract(s, role, renew);
+  s.queue.shift();
+  return s;
+}
+
+export function findCandidates(state: GameState, role: Role): GameState {
+  const s = clone(state);
+  searchCandidates(s, role);
+  return s;
+}
+
+export function hireCandidate(state: GameState, role: Role, candidateId: string): GameState {
+  const s = clone(state);
+  hire(s, role, candidateId);
+  return s;
+}
+
+export function sackStaff(state: GameState, role: Role): GameState {
+  const s = clone(state);
+  fire(s, role);
+  return s;
+}
+
+export function markRead(state: GameState, id?: number): GameState {
+  const s = clone(state);
+  for (const m of s.inbox) if (id === undefined || m.id === id) m.read = true;
   return s;
 }
 
@@ -171,6 +221,15 @@ export function serialize(s: GameState): string {
 export function deserialize(text: string): GameState {
   const s = JSON.parse(text) as GameState;
   if (s.version !== 1 || !s.stats || !s.date) throw new Error("Not a CityRail save file");
+  // Saves from before staff and the Board existed.
+  if (!s.staff) {
+    s.staff = initialTeam(s);
+    s.candidates = {};
+    s.inbox = [];
+    s.nextMessageId = 1;
+    s.board = { confidence: 40, objectives: [], lastReview: [] };
+    setObjectives(s);
+  }
   for (const k of Object.keys(s.stats) as (keyof typeof s.stats)[]) s.stats[k] = clamp(s.stats[k]);
   return s;
 }

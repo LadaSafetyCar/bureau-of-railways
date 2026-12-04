@@ -41,6 +41,56 @@ Pressing **Continue** advances month by month until something needs the player, 
 | Election | Realist mode, on the real election dates |
 | Ending | End of the slice (March 2007) or the campaign (December 2026) |
 
+## People, inbox and the Board (Football Manager layer)
+
+**Executive team.** There are six roles:
+
+- Chief Operating Officer
+- Chief Engineer
+- Chief Financial Officer
+- Head of Safety
+- Industrial Relations Director
+- Communications Director
+
+Each executive is a named person with five attributes on a 1-20 scale: three role skills, plus Leadership and Judgement. They also have an age, a salary and a contract.
+
+**How executives affect the game.** Their overall rating quietly shifts the rules:
+
+| Role | What their rating changes |
+| --- | --- |
+| COO | On-time running |
+| Engineer | How often projects slip, and the track and signalling equilibrium |
+| CFO | A monthly efficiency figure, and tender prices |
+| Head of Safety | The safety drift target, and the chance of serious incidents |
+| IR Director | The morale target, and how hard industrial shocks hit |
+| Comms Director | The trust target, and how hard media shocks hit |
+
+A vacancy counts as rating 4, which is worse than a poor appointment.
+
+**Hiring and contracts:**
+
+- You start with no Head of Safety.
+- The headhunter costs $0.3M and brings back three candidates. Their quality follows your reputation (the average of Trust, Govt Confidence and Board confidence).
+- Sacking someone costs up to a year's salary.
+- Each contract ends with a renew-or-release decision.
+- Attributes change a little each January: younger staff grow, and staff over 60 decline.
+
+**Advice.** On every decision, the executive who owns that area recommends an option. The recommendation is weighted by what they care about. Low Judgement adds deterministic noise, so a weak adviser sometimes gives bad advice.
+
+**Inbox.** Decisions arrive as mail from the relevant executive. Alongside them come:
+
+- six-monthly operations reports from the COO
+- project completions and slips from the Engineer
+- Board letters
+- election news from Comms
+
+**The Board.** Every January the Board sets three objectives: your two weakest areas, plus "no deficit". A year later each objective met adds +9 confidence and each one missed costs -11. Confidence also drifts monthly with Govt Confidence, Trust and Safety. You are sacked if:
+
+- confidence falls below 12 at a review, or
+- cash falls below -$150M.
+
+**Screens.** A sidebar leads to Home, Inbox, Staff, Network, Fleet, Projects, Finances and Board. The Continue button sits top right, and turns into Respond while a decision is waiting.
+
 ## Rules (src/engine)
 
 ### Hidden systems (0-100)

@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { acknowledge, advance, choose, newGame, renameFleetClass, setPolicies, type NewGameConfig } from "../engine/game";
+import {
+  acknowledge, advance, choose, decideContract, findCandidates, hireCandidate, markRead, newGame, renameFleetClass,
+  sackStaff, setPolicies, type NewGameConfig,
+} from "../engine/game";
 import type { AppliedDeltas } from "../engine/effects";
 import { eventById } from "../engine/sim";
-import type { GameState, Policies } from "../engine/types";
-import { Desk } from "./Desk";
+import type { GameState, Policies, Role } from "../engine/types";
+import { Shell, type ScreenId } from "./Shell";
 import { Setup } from "./Setup";
 import { autosave, clearAutosave, importSave, loadAutosave } from "./storage";
 
@@ -21,6 +24,7 @@ export function App() {
   const [game, setGame] = useState<GameState | null>(null);
   const [result, setResult] = useState<LastResult | null>(null);
   const [skipped, setSkipped] = useState(0);
+  const [view, setView] = useState<ScreenId>("inbox");
   const [saved] = useState(() => loadAutosave());
   const fileRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState("");
@@ -31,6 +35,7 @@ export function App() {
 
   const start = (cfg: NewGameConfig) => {
     setGame(newGame(cfg));
+    setView("inbox");
     setResult(null);
     setScreen("game");
   };
@@ -90,6 +95,7 @@ export function App() {
     setSkipped(next.history.length - before);
     setResult(null);
     setGame(next);
+    if (next.queue.length) setView("inbox");
   };
 
   const onChoose = (i: number) => {
@@ -102,19 +108,26 @@ export function App() {
   };
 
   return (
-    <Desk
+    <Shell
       game={game}
+      screen={view}
+      setScreen={setView}
       result={result}
       skipped={skipped}
       onContinue={onContinue}
       onChoose={onChoose}
       onAcknowledge={() => { setResult(null); setGame(acknowledge(game)); }}
+      onContract={(renew) => setGame(decideContract(game, renew))}
       onDismissResult={() => setResult(null)}
       onPolicies={(p: Partial<Policies>) => setGame(setPolicies(game, p))}
+      onRename={(id, name) => setGame(renameFleetClass(game, id, name))}
+      onSearch={(r: Role) => setGame(findCandidates(game, r))}
+      onHire={(r: Role, id: string) => setGame(hireCandidate(game, r, id))}
+      onSack={(r: Role) => setGame(sackStaff(game, r))}
+      onRead={(id?: number) => setGame(markRead(game, id))}
       onQuit={() => { setScreen("title"); }}
       onNewGame={() => { clearAutosave(); setGame(null); setScreen("setup"); }}
       onLoad={load}
-      onRename={(id, name) => setGame(renameFleetClass(game, id, name))}
     />
   );
 }

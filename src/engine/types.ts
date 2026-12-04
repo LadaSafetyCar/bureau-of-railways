@@ -90,7 +90,46 @@ export type Interrupt =
   | { kind: "event"; eventId: string }
   | { kind: "audit"; year: number }
   | { kind: "election"; year: number; winner: Party; changed: boolean }
+  | { kind: "board"; year: number }
+  | { kind: "contract"; staffId: string }
+  | { kind: "sacked" }
   | { kind: "ending" };
+
+// ---------- People ----------
+
+export type Role = "coo" | "engineer" | "cfo" | "safety" | "ir" | "comms";
+
+export interface Staff {
+  id: string;
+  name: string;
+  role: Role;
+  age: number;
+  /** Football Manager style attributes, 1-20. */
+  attributes: Record<string, number>;
+  /** $k per year. */
+  salary: number;
+  contractUntil: GameDate;
+  joined: GameDate;
+}
+
+export interface InboxMessage {
+  id: number;
+  date: GameDate;
+  from: string;
+  subject: string;
+  body: string;
+  read: boolean;
+  tone?: "good" | "bad" | "neutral";
+}
+
+export interface BoardObjective {
+  id: string;
+  text: string;
+  /** Which figure is checked, and the threshold. */
+  metric: "otp" | "safety" | "trust" | "morale" | "govt" | "cash";
+  target: number;
+  result?: "met" | "failed";
+}
 
 export interface Ceo {
   name: string;
@@ -127,6 +166,20 @@ export interface GameState {
   /** Last fiscal year summary figures, used by the January audit. */
   yearStart: Snapshot;
   over: boolean;
+  /** Executive team by role; null is a vacancy. */
+  staff: Record<Role, Staff | null>;
+  /** Shortlists from the headhunter, by role. */
+  candidates: Partial<Record<Role, Staff[]>>;
+  inbox: InboxMessage[];
+  nextMessageId: number;
+  board: {
+    confidence: number;
+    objectives: BoardObjective[];
+    /** Previous year's objectives with results. */
+    lastReview: BoardObjective[];
+  };
+  /** Why the game ended early, if it did. */
+  sackedReason?: string;
 }
 
 /**

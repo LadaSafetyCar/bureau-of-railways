@@ -1,7 +1,8 @@
 // Plays many games with simple bot strategies and prints outcomes. Used for balance checks.
 //   npm run sim            -> summary table
 //   npm run sim -- verbose -> one game's month-by-month log
-import { acknowledge, advance, choiceAvailable, choose, newGame, setPolicies } from "../src/engine/game";
+import { acknowledge, advance, choiceAvailable, choose, decideContract, findCandidates, hireCandidate, newGame, setPolicies } from "../src/engine/game";
+import { rating, ROLES } from "../src/engine/staff";
 import { CAMPAIGN_END } from "../src/content/history";
 import { addMonths, monthIndex } from "../src/engine/dates";
 import { formatDate } from "../src/engine/dates";
@@ -29,6 +30,17 @@ function manage(s: GameState): GameState {
   });
 }
 
+/** Bots fill any vacancy with the best of three candidates. */
+function fillVacancies(s: GameState): GameState {
+  for (const r of ROLES) {
+    if (s.staff[r]) continue;
+    s = findCandidates(s, r);
+    const best = [...(s.candidates[r] ?? [])].sort((a, b) => rating(b) - rating(a))[0];
+    if (best) s = hireCandidate(s, r, best.id);
+  }
+  return s;
+}
+
 /** Plays a few months ahead with simple choices, to judge a decision. */
 function rollout(s: GameState, months: number): GameState {
   const until = monthIndex(addMonths(s.date, months));
@@ -39,7 +51,8 @@ function rollout(s: GameState, months: number): GameState {
       const ev = eventById(top.eventId);
       const i = ev.choices.findIndex((c) => choiceAvailable(s, c));
       s = choose(s, i).state;
-    } else if (top.kind === "ending") break;
+    } else if (top.kind === "ending" || top.kind === "sacked") break;
+    else if (top.kind === "contract") s = decideContract(s, true);
     else s = acknowledge(s);
   }
   return s;
@@ -61,7 +74,8 @@ export function play(seed: number, strat: Strategy, verbose = false, bg = "engin
   let s = newGame({ ceoName: "Bot", background: bg, character: ch, mode: "realist", seed, endDate: opts.full ? CAMPAIGN_END : undefined });
   for (let guard = 0; guard < 3000 && !s.over; guard++) {
     const top = s.queue[0];
-    if (!top) { if (opts.managePolicies) s = manage(s); s = advance(s); continue; }
+    if (!top) { s = fillVacancies(s); if (opts.managePolicies) s = manage(s); s = advance(s); continue; }
+    if (top.kind === "contract") { s = decideContract(s, true); continue; }
     if (top.kind === "event") {
       const ev = eventById(top.eventId);
       const avail = ev.choices.map((c, i) => [c, i] as const).filter(([c]) => choiceAvailable(s, c));
@@ -95,7 +109,7 @@ if (isMain && verbose) {
     console.log(
       `${name.padEnd(7)} score avg ${avg((s) => score(s).total)} (min ${Math.min(...scores)}, max ${Math.max(...scores)}) | ` +
       `safety ${avg((s) => s.stats.safety)} trust ${avg((s) => s.stats.trust)} morale ${avg((s) => s.stats.morale)} ` +
-      `govt ${avg((s) => s.stats.govt)} cash ${avg((s) => s.cash)} | events ${avg((s) => Object.keys(s.fired).length)}`,
+      `govt ${avg((s) => s.stats.govt)} cash ${avg((s) => s.cash)} | events ${avg((s) => Object.keys(s.fired).length)} | sacked ${results.filter((s) => s.sackedReason).length}/${n}`,
     );
   }
 }
