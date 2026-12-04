@@ -93,6 +93,7 @@ export type Interrupt =
   | { kind: "board"; year: number }
   | { kind: "contract"; staffId: string }
   | { kind: "sacked" }
+  | { kind: "press"; questions: PressQuestion[]; reason: string }
   | { kind: "ending" };
 
 // ---------- People ----------
@@ -180,6 +181,13 @@ export interface GameState {
   };
   /** Why the game ended early, if it did. */
   sackedReason?: string;
+  lines: Record<string, LineState>;
+  facilities: Record<FacilityId, number>;
+  research: { done: string[]; current?: { id: string; monthsLeft: number } };
+  minister: Personality;
+  union: Personality;
+  /** Last month the player used each once-a-quarter action, by action id. */
+  cooldowns: Record<string, number>;
 }
 
 /**
@@ -203,6 +211,49 @@ export interface Effects {
   addFleet?: FleetClass[];
   retireFleet?: { id: string; cars: number }[];
   news?: { text: string; tone: NewsItem["tone"] };
+  /** Changes to one line's own condition. */
+  line?: { id: string; track?: number; signalling?: number; services?: number; stations?: number };
+  /** Raise a facility by one level. */
+  facility?: FacilityId;
+  /** Mark a research item complete. */
+  research?: string;
+  /** Changes to the Minister's mood and the union relationship. */
+  ministerMood?: number;
+  unionRelation?: number;
+}
+
+// ---------- Lines ----------
+
+export interface LineState {
+  /** Offsets from the network-wide track and signalling condition. */
+  track: number;
+  signalling: number;
+  /** Extra peak services added by the player. */
+  services: number;
+}
+
+// ---------- HQ and R&D ----------
+
+export type FacilityId = "control" | "college" | "lab" | "depots" | "academy" | "info";
+
+// ---------- People outside the company ----------
+
+export interface Personality {
+  name: string;
+  title: string;
+  trait: string;
+  /** 0-100. Minister: mood toward you. Union: relationship with you. */
+  mood: number;
+  /** Things they remember, newest first. */
+  memory: { date: GameDate; text: string; good: boolean }[];
+}
+
+export type PressTone = "confident" | "honest" | "deflect";
+
+export interface PressQuestion {
+  id: string;
+  topic: "otp" | "safety" | "crowding" | "industrial" | "money" | "projects" | "incident";
+  text: string;
 }
 
 export interface ProjectSpec {

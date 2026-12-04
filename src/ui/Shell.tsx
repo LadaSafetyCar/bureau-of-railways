@@ -9,7 +9,10 @@ import { band } from "../engine/effects";
 import { budget, equilibrium, fleetAverageAge, fleetFamilies, otp, zooPenalty } from "../engine/sim";
 import { score } from "../engine/score";
 import { rating, ROLE_INFO, ROLES, stars } from "../engine/staff";
-import type { GameDate, GameState, HeadlineStat, Policies, Role, SystemStat } from "../engine/types";
+import type { LineWork } from "../engine/lines";
+import type { PeopleAction } from "../engine/people";
+import type { FacilityId, GameDate, GameState, HeadlineStat, Policies, PressTone, Role, SystemStat } from "../engine/types";
+import { HQScreen, LinesPanel, StakeholdersScreen } from "./MoreScreens";
 import type { LastResult } from "./App";
 import { InterruptView, ResultView } from "./Cards";
 import { Bar, LineChart } from "./Charts";
@@ -17,15 +20,18 @@ import { Sparkline } from "./Sparkline";
 import { StaffScreen } from "./StaffView";
 import { exportSave, importSave } from "./storage";
 
-export type ScreenId = "home" | "inbox" | "staff" | "network" | "fleet" | "projects" | "finances" | "board";
+export type ScreenId = "home" | "inbox" | "staff" | "network" | "ops" | "fleet" | "projects" | "hq" | "people" | "finances" | "board";
 
 const NAV: { id: ScreenId; label: string; icon: string }[] = [
   { id: "home", label: "Home", icon: "⌂" },
   { id: "inbox", label: "Inbox", icon: "✉" },
   { id: "staff", label: "Staff", icon: "☺" },
-  { id: "network", label: "Network", icon: "⇄" },
+  { id: "network", label: "Network map", icon: "⇄" },
+  { id: "ops", label: "Operations", icon: "⚙" },
   { id: "fleet", label: "Fleet", icon: "▤" },
   { id: "projects", label: "Projects", icon: "⚒" },
+  { id: "hq", label: "HQ & R&D", icon: "⌬" },
+  { id: "people", label: "Stakeholders", icon: "☏" },
   { id: "finances", label: "Finances", icon: "$" },
   { id: "board", label: "Board", icon: "♜" },
 ];
@@ -68,6 +74,12 @@ export interface ShellProps {
   onQuit: () => void;
   onNewGame: () => void;
   onLoad: (s: GameState) => void;
+  onLineWork: (line: string, w: LineWork) => void;
+  onBuild: (id: FacilityId) => void;
+  onResearch: (id: string) => void;
+  onPeople: (a: PeopleAction) => void;
+  peopleMessage: string;
+  onPress: (tones: PressTone[]) => void;
 }
 
 export function Shell(p: ShellProps) {
@@ -144,7 +156,10 @@ export function Shell(p: ShellProps) {
         {p.screen === "home" && <Home {...p} />}
         {p.screen === "inbox" && <Inbox {...p} />}
         {p.screen === "staff" && <StaffScreen game={s} onSearch={p.onSearch} onHire={p.onHire} onSack={p.onSack} />}
-        {p.screen === "network" && <Network {...p} />}
+        {p.screen === "network" && <LinesPanel game={s} onWork={p.onLineWork} />}
+        {p.screen === "ops" && <Network {...p} />}
+        {p.screen === "hq" && <HQScreen game={s} onBuild={p.onBuild} onResearch={p.onResearch} />}
+        {p.screen === "people" && <StakeholdersScreen game={s} onAction={p.onPeople} lastMessage={p.peopleMessage} />}
         {p.screen === "fleet" && <Fleet {...p} />}
         {p.screen === "projects" && <Projects game={s} />}
         {p.screen === "finances" && <Finances game={s} />}
@@ -282,7 +297,7 @@ function Inbox(p: ShellProps) {
             <ResultView result={p.result} onDone={p.onDismissResult} />
           ) : top ? (
             <InterruptView game={s} interrupt={top} onChoose={p.onChoose} onAcknowledge={p.onAcknowledge}
-              onNewGame={p.onNewGame} onContract={p.onContract} />
+              onNewGame={p.onNewGame} onContract={p.onContract} onPress={p.onPress} />
           ) : (
             <div className="card idle">
               <h2>All caught up</h2>
@@ -460,7 +475,8 @@ function Finances({ game: s }: { game: GameState }) {
   const b = budget(s);
   const rows: [string, number][] = [
     ["Fares", b.fares], ["Government operating subsidy", b.subsidy], ["Staff (incl. overtime and executives)", -b.staff],
-    ["Maintenance", -b.maintenance], ["Zoo fleet penalty", -b.zoo], ["Projects", -b.projects], ["CFO efficiency", b.efficiency],
+    ["Maintenance", -b.maintenance], ["Zoo fleet penalty", -b.zoo], ["Projects", -b.projects], ["Extra peak services", -b.services],
+    ["HQ facility upkeep", -b.facilities], ["Research savings and licences", b.research], ["CFO efficiency", b.efficiency],
   ];
   return (
     <div className="screen two">

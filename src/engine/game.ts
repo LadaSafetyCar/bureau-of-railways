@@ -9,7 +9,10 @@ import { seedFromString } from "./rng";
 import { eventById, snapshot, tickMonth } from "./sim";
 import { setObjectives } from "./board";
 import { fire, hire, initialTeam, mail, renewContract, searchCandidates } from "./staff";
-import type { Role } from "./types";
+import { facilityBlocked, facilitySpec, initialFacilities, startResearch } from "./hq";
+import { initialLines, lineWorkBlocked, lineWorkSpec, type LineWork } from "./lines";
+import { answerPress, doAction, newMinister, newUnionLeader, reactToChoice, type PeopleAction } from "./people";
+import type { FacilityId, PressTone, ProjectSpec, Role } from "./types";
 import type { Choice, GameDate, GameState, Mode, Policies } from "./types";
 
 export interface NewGameConfig {
@@ -53,6 +56,12 @@ export function newGame(cfg: NewGameConfig): GameState {
     inbox: [],
     nextMessageId: 1,
     board: { confidence: 40, objectives: [], lastReview: [] },
+    lines: initialLines(),
+    facilities: initialFacilities(),
+    research: { done: [] },
+    minister: undefined as never,
+    union: undefined as never,
+    cooldowns: {},
   };
   for (const id of [cfg.background, cfg.character]) {
     const t = TRAITS[id];
@@ -61,6 +70,8 @@ export function newGame(cfg: NewGameConfig): GameState {
   }
   s.news = [{ date: { ...s.date }, text: "Waterfall: seven dead after an outbound Tangara derails south of Waterfall station. The CEO has resigned.", tone: "bad" }];
   s.staff = initialTeam(s);
+  s.minister = newMinister(s);
+  s.union = newUnionLeader(s);
   setObjectives(s);
   mail(s, "Chair of the RailCorp Board", "Welcome, and our expectations",
     "Thank you for taking this on at the worst possible moment. The Board will review your performance every January. " +
@@ -110,25 +121,9 @@ export function choose(state: GameState, choiceIndex: number): ChoiceResult {
 
   const tags = [...(choice.tags ?? []), ev.category];
   const applied = choice.effects ? applyEffects(s, choice.effects, { tags }) : {};
+  reactToChoice(s, ev, choice);
 
-  if (choice.project) {
-    const p = choice.project;
-    const total = p.totalCost * costMultiplier(s, [...(p.tags ?? []), ...tags, "project"]);
-    s.projects.push({
-      id: p.id,
-      name: p.name,
-      tags: p.tags ?? [],
-      monthsTotal: p.months,
-      monthsLeft: p.months,
-      monthlyCost: round1(total / p.months),
-      delayRisk: p.delayRisk ?? 0.05,
-      delays: 0,
-      startedOn: { ...s.date },
-      onComplete: p.onComplete,
-      legacy: p.legacy,
-    });
-    s.news.unshift({ date: { ...s.date }, text: `Project started: ${p.name} ($${Math.round(total)}M over ${p.months} months).`, tone: "neutral" });
-  }
+  if (choice.project) startProject(s, choice.project, tags);
   if (choice.followUp) {
     s.followUps.push({ eventId: choice.followUp.eventId, date: addMonths(s.date, choice.followUp.inMonths) });
   }
@@ -149,6 +144,7 @@ export function acknowledge(state: GameState): GameState {
   }
   if (top.kind === "event") throw new Error("Events need a choice");
   if (top.kind === "contract") throw new Error("Contracts need a decision");
+  if (top.kind === "press") throw new Error("Press conferences need answers");
   if (top.kind === "audit") s.yearStart = snapshot(s);
   s.queue.shift();
   return s;
@@ -163,6 +159,60 @@ export function decideContract(state: GameState, renew: boolean): GameState {
   if (role) renewContract(s, role, renew);
   s.queue.shift();
   return s;
+}
+
+/** Starts a multi-month project; cost is adjusted by traits and staff. */
+export function startProject(s: GameState, p: ProjectSpec, tags: string[] = []) {
+  const total = p.totalCost * costMultiplier(s, [...(p.tags ?? []), ...tags, "project"]);
+  s.projects.push({
+    id: p.id,
+    name: p.name,
+    tags: p.tags ?? [],
+    monthsTotal: p.months,
+    monthsLeft: p.months,
+    monthlyCost: round1(total / p.months),
+    delayRisk: p.delayRisk ?? 0.05,
+    delays: 0,
+    startedOn: { ...s.date },
+    onComplete: p.onComplete,
+    legacy: p.legacy,
+  });
+  s.news.unshift({ date: { ...s.date }, text: `Project started: ${p.name} ($${Math.round(total)}M over ${p.months} months).`, tone: "neutral" });
+}
+
+export function startLineWork(state: GameState, lineId: string, work: LineWork): GameState {
+  const s = clone(state);
+  const blocked = lineWorkBlocked(s, lineId, work);
+  if (blocked) throw new Error(blocked);
+  startProject(s, lineWorkSpec(lineId, work));
+  return s;
+}
+
+export function buildFacility(state: GameState, id: FacilityId): GameState {
+  const s = clone(state);
+  const blocked = facilityBlocked(s, id);
+  const spec = facilitySpec(s, id);
+  if (blocked || !spec) throw new Error(blocked ?? "Cannot build");
+  startProject(s, spec);
+  return s;
+}
+
+export function beginResearch(state: GameState, id: string): GameState {
+  const s = clone(state);
+  startResearch(s, id);
+  return s;
+}
+
+export function peopleAction(state: GameState, a: PeopleAction): { state: GameState; message: string } {
+  const s = clone(state);
+  const message = doAction(s, a);
+  return { state: s, message };
+}
+
+export function answerPressConference(state: GameState, tones: PressTone[]) {
+  const s = clone(state);
+  const r = answerPress(s, tones);
+  return { state: s, ...r };
 }
 
 export function findCandidates(state: GameState, role: Role): GameState {
@@ -230,6 +280,13 @@ export function deserialize(text: string): GameState {
     s.board = { confidence: 40, objectives: [], lastReview: [] };
     setObjectives(s);
   }
+  // Saves from before lines, HQ and personalities existed.
+  s.lines ??= initialLines();
+  s.facilities ??= initialFacilities();
+  s.research ??= { done: [] };
+  s.minister ??= newMinister(s);
+  s.union ??= newUnionLeader(s);
+  s.cooldowns ??= {};
   for (const k of Object.keys(s.stats) as (keyof typeof s.stats)[]) s.stats[k] = clamp(s.stats[k]);
   return s;
 }

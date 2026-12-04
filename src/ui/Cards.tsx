@@ -5,7 +5,9 @@ import { budget, eventById, fleetAverageAge, fleetFamilies, otp } from "../engin
 import { score } from "../engine/score";
 import { metricValue } from "../engine/board";
 import { advise, CATEGORY_ROLE, contractLine, rating, ROLE_INFO, senderFor, stars } from "../engine/staff";
-import type { GameState, Interrupt, Role } from "../engine/types";
+import { useState } from "react";
+import { TONES } from "../engine/people";
+import type { GameState, Interrupt, PressQuestion, PressTone, Role } from "../engine/types";
 import { AttributeList } from "./StaffView";
 import type { LastResult } from "./App";
 
@@ -24,10 +26,11 @@ function paragraphs(text: string) {
   return text.split("\n\n").map((t, i) => <p key={i}>{t}</p>);
 }
 
-export function InterruptView({ game, interrupt, onChoose, onAcknowledge, onNewGame, onContract }: {
+export function InterruptView({ game, interrupt, onChoose, onAcknowledge, onNewGame, onContract, onPress }: {
   game: GameState; interrupt: Interrupt; onChoose: (i: number) => void; onAcknowledge: () => void; onNewGame: () => void;
-  onContract: (renew: boolean) => void;
+  onContract: (renew: boolean) => void; onPress: (tones: PressTone[]) => void;
 }) {
+  if (interrupt.kind === "press") return <PressConference game={game} questions={interrupt.questions} reason={interrupt.reason} onSubmit={onPress} />;
   if (interrupt.kind === "event") {
     const ev = eventById(interrupt.eventId);
     const body = typeof ev.body === "function" ? ev.body(game) : ev.body;
@@ -254,6 +257,37 @@ export function ResultView({ result, onDone }: { result: LastResult; onDone: () 
         </ul>
       )}
       <button className="primary" onClick={onDone}>Back to the desk</button>
+    </article>
+  );
+}
+
+function PressConference({ game, questions, reason, onSubmit }: {
+  game: GameState; questions: PressQuestion[]; reason: string; onSubmit: (tones: PressTone[]) => void;
+}) {
+  const [tones, setTones] = useState<(PressTone | undefined)[]>(questions.map(() => undefined));
+  const ready = tones.every(Boolean);
+  return (
+    <article className="card press">
+      <div className="mail-head">
+        <span className="from">From: {senderFor(game, "comms")}</span>
+        <span className="kicker">{formatDate(game.date, true)} · Press conference</span>
+      </div>
+      <h2>{reason === "incident" ? "Emergency press conference" : "The press pack is waiting"}</h2>
+      <p className="muted">Choose a tone for each answer. Confidence pays off only if the numbers back you up.</p>
+      {questions.map((q, i) => (
+        <div key={q.id} className="press-q">
+          <p className="question">“{q.text}”</p>
+          <div className="tones">
+            {(Object.keys(TONES) as PressTone[]).map((t) => (
+              <button key={t} className={`tone ${tones[i] === t ? "picked" : ""}`} title={TONES[t].blurb}
+                onClick={() => setTones(tones.map((x, k) => (k === i ? t : x)))}>
+                {TONES[t].label}
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+      <button className="primary" disabled={!ready} onClick={() => onSubmit(tones as PressTone[])}>Face the cameras</button>
     </article>
   );
 }

@@ -35,6 +35,7 @@ export function costMultiplier(s: GameState, tags: string[]): number {
   let m = 1;
   for (const t of ceoTraits(s)) for (const tag of tags) m *= t.costMultiplier?.[tag] ?? 1;
   if (s.staff && (tags.includes("tender") || tags.includes("project"))) m *= 1 - 0.06 * staffFactor(s, "cfo");
+  if (tags.includes("signalling") && s.research?.done.includes("etcs_integration")) m *= 0.85;
   return m;
 }
 
@@ -104,6 +105,16 @@ export function applyEffects(s: GameState, e: Effects, opts: ApplyOptions = {}):
   }
   s.fleet = s.fleet.filter((f) => f.cars > 0);
 
+  if (e.line && s.lines?.[e.line.id]) {
+    const l = s.lines[e.line.id];
+    l.track = round1(l.track + (e.line.track ?? 0));
+    l.signalling = round1(l.signalling + (e.line.signalling ?? 0));
+    l.services += e.line.services ?? 0;
+    if (e.line.stations) s.flags[`stations_${e.line.id}`] = Number(s.flags[`stations_${e.line.id}`] ?? 0) + e.line.stations;
+  }
+  if (e.facility && s.facilities) s.facilities[e.facility] = Math.min(3, (s.facilities[e.facility] ?? 0) + 1);
+  if (e.ministerMood && s.minister) s.minister.mood = round1(clamp(s.minister.mood + e.ministerMood));
+  if (e.unionRelation && s.union) s.union.mood = round1(clamp(s.union.mood + e.unionRelation));
   if (e.news) s.news.unshift({ date: { ...s.date }, ...e.news });
   return out;
 }

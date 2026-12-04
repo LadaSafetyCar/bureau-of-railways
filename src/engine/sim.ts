@@ -5,6 +5,9 @@ import { addMonths, formatDate, inWindow, monthIndex, monthsBetween, sameMonth }
 import { applyEffects, clamp, round1 } from "./effects";
 import { boardDrift, reviewObjectives } from "./board";
 import { chance, pickWeighted } from "./rng";
+import { facilityUpkeep, level, researched, researchMoney, researchTick } from "./hq";
+import { averageCrowding, lineWear, ridership, servicesCost } from "./lines";
+import { newMinister, peopleTick, pressConference } from "./people";
 import { annualSalaries, checkContracts, developStaff, mail, senderFor, staffFactor } from "./staff";
 import type { GameEvent, GameState, HeadlineStat, Party, Snapshot } from "./types";
 import { SYSTEM_STATS } from "./types";
@@ -18,6 +21,7 @@ export function otp(s: GameState): number {
   if (s.flags.reliabilityTimetable) v += 6;
   if (s.flags.clearways) v += 4;
   v += 3 * staffFactor(s, "coo");
+  v += 1.5 * level(s, "control") + (researched(s, "dwell") ? 2 : 0);
   return round1(clamp(v, 40, 98));
 }
 
@@ -27,7 +31,7 @@ export function fleetFamilies(s: GameState): string[] {
 
 /** "Zoo fleet" penalty: every manufacturer family beyond two adds maintenance cost. */
 export function zooPenalty(s: GameState): number {
-  return Math.max(0, fleetFamilies(s).length - 2) * 1.5;
+  return round1(Math.max(0, fleetFamilies(s).length - 2) * 1.5 * (1 - 0.25 * level(s, "depots")));
 }
 
 export function fleetAverageAge(s: GameState): number {
@@ -51,13 +55,19 @@ export interface BudgetLines {
   projects: number;
   /** CFO's savings (negative if the CFO is weak or the post is vacant). */
   efficiency: number;
+  /** Extra peak services running, $M a month. */
+  services: number;
+  /** HQ facility running costs. */
+  facilities: number;
+  /** Research savings and licence income. */
+  research: number;
   net: number;
 }
 
 /** Monthly operating budget, $M. */
 export function budget(s: GameState): BudgetLines {
   const fareFactor = { freeze: 0.94, cpi: 1, above: 1.08 }[s.policies.fares];
-  const fares = 30 * (otp(s) / 75) * fareFactor * (0.9 + s.stats.trust / 500);
+  const fares = 30 * (otp(s) / 75) * fareFactor * (0.9 + s.stats.trust / 500) * (s.lines ? ridership(s) : 1);
   const subsidy = 118 + (typeof s.flags.subsidyBoost === "number" ? s.flags.subsidyBoost : 0);
   const overtime = s.systems.crew < 50 ? (50 - s.systems.crew) * 0.3 : 0;
   const staff = 95 + { freeze: -1.5, steady: 0, expand: 3 }[s.policies.recruitment] + overtime +
@@ -66,16 +76,20 @@ export function budget(s: GameState): BudgetLines {
   const zoo = zooPenalty(s);
   const projects = s.projects.reduce((n, p) => n + p.monthlyCost, 0);
   const efficiency = 1.2 * staffFactor(s, "cfo");
-  const net = fares + subsidy - staff - maintenance - zoo - projects + efficiency;
+  const services = servicesCost(s);
+  const facilities = s.facilities ? facilityUpkeep(s) : 0;
+  const research = s.research ? researchMoney(s) : 0;
+  const net = fares + subsidy - staff - maintenance - zoo - projects + efficiency - services - facilities + research;
   return {
     fares: round1(fares), subsidy, staff: round1(staff), maintenance, zoo,
-    projects: round1(projects), efficiency: round1(efficiency), net: round1(net),
+    projects: round1(projects), efficiency: round1(efficiency), services: round1(services),
+    facilities, research, net: round1(net),
   };
 }
 
 /** January capital grant from Treasury, $M. */
 export function capitalGrant(s: GameState): number {
-  return Math.round(15 + 0.9 * s.stats.govt + 0.4 * s.government.railAttitude);
+  return Math.round(15 + 0.9 * s.stats.govt + 0.4 * s.government.railAttitude + (s.minister ? (s.minister.mood - 50) * 0.5 : 0));
 }
 
 const num = (v: unknown) => (typeof v === "number" ? v : 0);
@@ -85,10 +99,11 @@ export function equilibrium(s: GameState): Record<"signalling" | "track" | "flee
   const m = s.policies.maintenance;
   const eng = 4 * staffFactor(s, "engineer");
   return {
-    signalling: clamp(38 + num(s.flags.eq_signalling) + eng),
+    signalling: clamp(38 + num(s.flags.eq_signalling) + eng + (researched(s, "etcs_integration") ? 6 : 0)),
     track: clamp({ lean: 36, standard: 48, intensive: 60 }[m] + num(s.flags.eq_track) + eng),
-    fleet: clamp(56 - 30 * oldFleetShare(s) + { lean: -8, standard: 0, intensive: 7 }[m] + num(s.flags.eq_fleet)),
-    crew: clamp({ freeze: 35, steady: 55, expand: 72 }[s.policies.recruitment]),
+    fleet: clamp(56 - 30 * oldFleetShare(s) + { lean: -8, standard: 0, intensive: 7 }[m] + num(s.flags.eq_fleet) +
+      4 * level(s, "depots") + (researched(s, "predictive") ? 5 : 0)),
+    crew: clamp({ freeze: 35, steady: 55, expand: 72 }[s.policies.recruitment] + 4 * level(s, "college")),
   };
 }
 
@@ -100,13 +115,15 @@ export function driftTargets(s: GameState): Record<HeadlineStat, number> {
     5 * staffFactor(s, "safety");
   // Calibrated so real-world Sydney (on-time ~93%, safety ~70) lands near 70 trust.
   const trust = 20 + (o - 75) * 1.5 + 0.35 * s.stats.safety - (s.policies.fares === "above" ? 5 : 0) +
-    (s.policies.fares === "freeze" ? 3 : 0) + 4 * staffFactor(s, "comms");
+    (s.policies.fares === "freeze" ? 3 : 0) + 4 * staffFactor(s, "comms") +
+    2 * level(s, "info") - (s.lines ? Math.max(0, averageCrowding(s) - 108) * 0.25 : 0);
   const morale = 30 + { freeze: -6, steady: 0, expand: 6 }[s.policies.recruitment] +
     { lean: -4, standard: 0, intensive: 3 }[s.policies.maintenance] -
     (sys.crew < 50 ? (50 - sys.crew) * 0.5 : 0) + (sys.culture - 25) * 0.3 +
-    Math.max(0, o - 85) * 0.8 + num(s.flags.moraleBase) + 5 * staffFactor(s, "ir");
+    Math.max(0, o - 85) * 0.8 + num(s.flags.moraleBase) + 5 * staffFactor(s, "ir") +
+    level(s, "college") + (s.union ? (s.union.mood - 50) * 0.08 : 0);
   const govt = 0.4 * s.stats.trust + 0.25 * s.stats.safety + 0.2 * s.government.railAttitude + 8 -
-    (s.cash < 0 ? 20 : 0);
+    (s.cash < 0 ? 20 : 0) + (s.minister ? (s.minister.mood - 50) * 0.12 : 0);
   return {
     safety: clamp(safety), trust: clamp(trust), morale: clamp(morale), govt: clamp(govt),
   };
@@ -148,8 +165,8 @@ function scheduledEvents(s: GameState): GameEvent[] {
 
 // ---------- Elections ----------
 
-function runElection(s: GameState, year: number, baseIncumbentChance: number) {
-  const p = clamp(baseIncumbentChance + (s.stats.trust - 50) * 0.004 + (s.stats.govt - 50) * 0.002, 0.02, 0.98);
+function runElection(s: GameState, year: number, baseIncumbentChance: number, railWeight = 1) {
+  const p = clamp(baseIncumbentChance + ((s.stats.trust - 50) * 0.004 + (s.stats.govt - 50) * 0.002) * railWeight, 0.02, 0.98);
   const incumbent = s.government.party;
   const keeps = chance(s, p);
   const winner: Party = keeps ? incumbent : incumbent === "Labor" ? "Coalition" : "Labor";
@@ -163,6 +180,7 @@ function runElection(s: GameState, year: number, baseIncumbentChance: number) {
     s.government.railAttitude = GOVERNMENT_DEFAULTS[winner].railAttitude;
     s.stats.govt = round1((s.stats.govt + 50) / 2 - 5);
     applyEffects(s, { news: { text: `Change of government: ${winner} wins the ${year} state election.`, tone: "neutral" } });
+    s.minister = newMinister(s);
     mail(s, senderFor(s, "comms"), "A new Minister", `${winner} has won government. The incoming Transport Minister owes us nothing. Expect Government Confidence to start again from neutral.`);
   }
   s.queue.push({ kind: "election", year, winner, changed: !keeps });
@@ -199,6 +217,10 @@ export function tickMonth(s: GameState): void {
   sys.fleet = clamp(sys.fleet + (eq.fleet - sys.fleet) * 0.02);
   sys.crew = clamp(sys.crew + (eq.crew - sys.crew) * 0.03);
   if (s.stats.morale < 30) sys.culture = clamp(sys.culture - 0.05);
+  if (sys.culture < 90) sys.culture = clamp(sys.culture + 0.06 * level(s, "academy"));
+  lineWear(s);
+  researchTick(s);
+  peopleTick(s);
   for (const k of SYSTEM_STATS) sys[k] = round1(sys[k]);
 
   // Money.
@@ -219,10 +241,12 @@ export function tickMonth(s: GameState): void {
     if (p.monthsLeft <= 0) {
       s.projects = s.projects.filter((x) => x !== p);
       applyEffects(s, p.onComplete, { tags: p.tags });
-      // Half of what a project adds to the network becomes permanent (new assets, not just a refresh).
+      // Half of what a big project adds to the network becomes permanent (new assets, not just a
+      // refresh). Routine line works mostly renew what is there, so only a fifth of theirs sticks.
+      const keep = p.tags.includes("line") ? 0.2 : 0.5;
       for (const k of ["signalling", "track", "fleet"] as const) {
         const gain = p.onComplete[k];
-        if (gain && gain > 0) s.flags[`eq_${k}`] = round1(num(s.flags[`eq_${k}`]) + gain * 0.5);
+        if (gain && gain > 0) s.flags[`eq_${k}`] = round1(num(s.flags[`eq_${k}`]) + gain * keep);
       }
       s.completedProjects.push({ id: p.id, name: p.name, date: { ...s.date }, legacy: p.legacy ?? 0 });
       mail(s, senderFor(s, "engineer"), `${p.name} complete`, `${p.name} has been handed over${p.delays ? `, ${p.delays} month${p.delays === 1 ? "" : "s"} late` : " on schedule"}. You should see the benefits from now on.`, "good");
@@ -258,7 +282,7 @@ function queueInterrupts(s: GameState) {
   checkContracts(s);
 
   if (s.mode === "realist") {
-    for (const el of ELECTIONS) if (sameMonth(el.date, s.date)) runElection(s, el.date.year, el.incumbentChance);
+    for (const el of ELECTIONS) if (sameMonth(el.date, s.date)) runElection(s, el.date.year, el.incumbentChance, el.railWeight);
   }
 
   let events = 0;
@@ -282,9 +306,13 @@ function queueInterrupts(s: GameState) {
     if (!picked && events === 0 && chance(s, minor)) picked = pickWeighted(s, eligiblePoolEvents(s, "minor"), (e) => e.weight ?? 1);
     if (!picked && events === 0 && chance(s, 0.4)) picked = pickWeighted(s, eligiblePoolEvents(s), (e) => e.weight ?? 1);
     if (picked) s.queue.push({ kind: "event", eventId: picked.id });
+    if (picked?.incident === "serious") pressConference(s, "incident");
   }
 
-  if (monthIndex(s.date) >= monthIndex(s.endDate)) {
+  const isEnd = monthIndex(s.date) >= monthIndex(s.endDate);
+  if (!isEnd && [3, 7, 11].includes(s.date.month) && !s.queue.some((q) => q.kind === "press")) pressConference(s, "scheduled");
+
+  if (isEnd) {
     s.queue.push({ kind: "ending" });
   }
 }

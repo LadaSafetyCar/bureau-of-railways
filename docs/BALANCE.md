@@ -51,3 +51,18 @@ The tuning target for that content:
 ## Known issue
 
 Full-length bot games hoard cash, reaching $0.7 billion to $1.6 billion, because there is nothing left to buy after 2007. Later content needs big spending choices, and finances may need a cap or a "Treasury claws back idle cash" event.
+
+## After lines, HQ, R&D and stakeholders (v0.3)
+
+| Strategy | Slice average | Full average (min to max) |
+| --- | --- | --- |
+| Cynical | 31 | 33 (26-44) |
+| Random | 40 | 48 (30-71) |
+| Principled | 49 | 67 (64-72) |
+| Best play | 58 | 93.5 (92-95) |
+
+The slice still has a sensible spread. The full run is now too easy for the best bot: with 20 years and no new crises after 2007, it builds every facility, finishes every research project and holds on-time running at 98%. Turning off facilities, research and line works together brings it back to 75, but turning off any one of them alone barely matters, because each can max out on-time running by itself.
+
+Changes made so far to rein it in: rising facility running costs, line works that stop at a condition of 80, a cap of two station upgrades per line, and a smaller permanent gain from line works.
+
+**Next step (guess):** tune the full run again once 2007-2026 content adds crises and costs. If it is still too easy, the likely levers are a lower on-time ceiling than 98%, smaller facility effects, and a Treasury claw-back of idle cash. For ablation runs: `SIM_SKIP=hq,research,lines npx tsx scripts/simulate.ts full only=best`.

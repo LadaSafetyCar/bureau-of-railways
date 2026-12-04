@@ -89,7 +89,31 @@ A vacancy counts as rating 4, which is worse than a poor appointment.
 - confidence falls below 12 at a review, or
 - cash falls below -$150M.
 
-**Screens.** A sidebar leads to Home, Inbox, Staff, Network, Fleet, Projects, Finances and Board. The Continue button sits top right, and turns into Respond while a decision is waiting.
+**Screens.** A sidebar leads to Home, Inbox, Staff, Network map, Operations, Fleet, Projects, HQ & R&D, Stakeholders, Finances and Board. The Continue button sits top right, and turns into Respond while a decision is waiting.
+
+## Lines and the network map (Motorsport Manager race view)
+
+The network is split into 12 lines (North Shore, Western, Northern, Inner West, South, Bankstown, Airport & East Hills, Illawarra, Blue Mountains, Central Coast, South Coast, Hunter). Each line has its own track and signalling offset from the network average, a peak load, and a number of extra peak services.
+
+- **Per-line figures.** On-time running is the network figure plus 0.3 per point of the line's track and signalling offset, minus a crowding penalty. Crowding is the line's load times ridership, divided by fleet capacity and by extra services.
+- **Ridership** grows 1.5% a year and with Public Trust. Average crowding above 108% of seats drags the Trust target down.
+- **Line works:** track renewal, resignalling, extra peak services (needs crews, costs $0.6M a month each, at most 4) and station upgrades (at most 2 per line). Renewal and resignalling stop once a line reaches 80. Only a fifth of a line work's network gain becomes permanent, against half for big projects.
+- **The map** is an animated 2D schematic. Trains move along each line, delayed ones stop and glow red, and troubled lines get a red halo. It is cosmetic only and respects reduced motion.
+
+## HQ and R&D (Motorsport Manager HQ)
+
+Six facilities, each with three levels: Network Control Centre (+1.5% on time per level), Training College (crews and morale), Maintenance Depots (fleet condition, smaller zoo fleet penalty), Safety Academy (safety culture grows monthly), Customer Information Centre (+2 Trust target per level) and Engineering Lab (unlocks research tiers, research 15% faster). Levels cost more each time, and running costs are 1x, 3x and 6x the base at levels 1, 2 and 3.
+
+Research runs one project at a time from the lab: smart driver vigilance, predictive maintenance, regenerative braking, fast-dwell double-deck design, in-house ETCS integration, trackside batteries, a battery-hybrid intercity concept and technology licensing. Higher tiers need a bigger lab and earlier research. An innovative Chief Engineer speeds research up.
+
+## The Minister, the union and the press
+
+- **The Minister** and **the rail union's State Secretary** are named characters with a trait, a mood from 0 to 100, and a memory of what you did to them. Repeated grievances refresh the memory instead of filling it. The two never share a surname.
+- Decisions shift their moods through tags (spending, cuts, union deals, safety first). Minister mood moves Government Confidence and the January capital grant. Union mood moves morale, and a furious union can strike.
+- Every three months you can meet each of them: ask the Minister for money, give a private briefing, offer the union a concession or take a hard line.
+- **Press conferences** come in March, July and November and after serious incidents. Journalists ask about your three weakest areas. You answer each one confidently (pays off only if the numbers back you), honestly (safe, small gain, can embarrass the Minister) or by deflecting (pleases the Minister, costs Trust).
+- A change of government at an election brings a new Minister.
+- The March 2003 election reacts only lightly to rail (Labor won it comfortably, weeks after Waterfall), so the Coalition wins it only rarely.
 
 ## Rules (src/engine)
 
@@ -227,5 +251,5 @@ In summary: real history lands around Solid, Unremarkable; good play reaches Bes
    - Sydney Metro City and Southwest
 3. Tycoon mode: commercial actions, new-line builder, a fixed government attitude.
 4. More tenders with real models over time (Waratah Series 2, Mariyung, Alstom Metropolis, ETCS Level 2).
-5. A simple 2D network map that shows line condition and projects.
+5. Train designer: design your own fleet from a body and parts, with better parts unlocked by R&D (requested 4 December 2026).
 6. Deeper CEO traits: starting goodwill and specialist unlocks, from the original overview.

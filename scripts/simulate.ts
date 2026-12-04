@@ -1,7 +1,14 @@
 // Plays many games with simple bot strategies and prints outcomes. Used for balance checks.
 //   npm run sim            -> summary table
 //   npm run sim -- verbose -> one game's month-by-month log
-import { acknowledge, advance, choiceAvailable, choose, decideContract, findCandidates, hireCandidate, newGame, setPolicies } from "../src/engine/game";
+import {
+  acknowledge, advance, answerPressConference, beginResearch, buildFacility, choiceAvailable, choose, decideContract,
+  findCandidates, hireCandidate, newGame, setPolicies, startLineWork,
+} from "../src/engine/game";
+import { FACILITIES, RESEARCH } from "../src/content/hq";
+import { LINES } from "../src/content/lines";
+import { facilityBlocked, researchBlocked } from "../src/engine/hq";
+import { lineMetrics, lineWorkBlocked } from "../src/engine/lines";
 import { rating, ROLES } from "../src/engine/staff";
 import { CAMPAIGN_END } from "../src/content/history";
 import { addMonths, monthIndex } from "../src/engine/dates";
@@ -20,8 +27,35 @@ const strategies: Record<string, Strategy> = {
 
 export interface PlayOptions { full?: boolean; managePolicies?: boolean }
 
+/** Best-play bot investments: HQ, research and the worst line, when the cash allows. */
+// For ablation runs: SIM_SKIP=hq,research,lines turns parts of the best bot's investing off.
+const SKIP = (typeof process !== "undefined" ? process.env.SIM_SKIP ?? "" : "").split(",");
+
+function invest(s: GameState): GameState {
+  const committed = s.projects.reduce((n, p) => n + p.monthlyCost * p.monthsLeft, 0);
+  let spare = s.cash - committed * 0.5 - 120;
+  const order = ["lab", "control", "depots", "academy", "college", "info"] as const;
+  for (const id of SKIP.includes("hq") ? [] : order) {
+    if (spare < 60) break;
+    if (!facilityBlocked(s, id) && FACILITIES.find((f) => f.id === id)) {
+      s = buildFacility(s, id);
+      spare -= 80;
+    }
+  }
+  const r = SKIP.includes("research") ? undefined : RESEARCH.find((x) => !researchBlocked(s, x));
+  if (r && spare > r.cost) { s = beginResearch(s, r.id); spare -= r.cost; }
+  if (spare > 60 && !SKIP.includes("lines")) {
+    const worst = [...LINES].sort((a, b) => lineMetrics(s, a.id).otp - lineMetrics(s, b.id).otp)[0];
+    for (const w of ["resignal", "renewal", "services", "stations"] as const) {
+      if (!lineWorkBlocked(s, worst.id, w)) { s = startLineWork(s, worst.id, w); break; }
+    }
+  }
+  return s;
+}
+
 /** Best-play bot policies: spend on maintenance and crews when the cash allows. */
 function manage(s: GameState): GameState {
+  s = invest(s);
   const rich = s.cash > 150, poor = s.cash < 40;
   return setPolicies(s, {
     maintenance: rich ? "intensive" : poor ? "lean" : "standard",
@@ -53,6 +87,7 @@ function rollout(s: GameState, months: number): GameState {
       s = choose(s, i).state;
     } else if (top.kind === "ending" || top.kind === "sacked") break;
     else if (top.kind === "contract") s = decideContract(s, true);
+    else if (top.kind === "press") s = answerPressConference(s, ["honest", "honest", "honest"]).state;
     else s = acknowledge(s);
   }
   return s;
@@ -76,6 +111,7 @@ export function play(seed: number, strat: Strategy, verbose = false, bg = "engin
     const top = s.queue[0];
     if (!top) { s = fillVacancies(s); if (opts.managePolicies) s = manage(s); s = advance(s); continue; }
     if (top.kind === "contract") { s = decideContract(s, true); continue; }
+    if (top.kind === "press") { s = answerPressConference(s, ["honest", "honest", "honest"]).state; continue; }
     if (top.kind === "event") {
       const ev = eventById(top.eventId);
       const avail = ev.choices.map((c, i) => [c, i] as const).filter(([c]) => choiceAvailable(s, c));
@@ -101,7 +137,8 @@ if (isMain && verbose) {
     ...Object.entries(strategies).map(([n, st]) => [n, st, false] as [string, Strategy, boolean]),
     ["best", lookahead, true],
   ];
-  for (const [name, strat, managed] of all) {
+  const only = process.argv.find((a) => a.startsWith("only="))?.slice(5);
+  for (const [name, strat, managed] of all.filter(([n]) => !only || n === only)) {
     const n = name === "best" ? 12 : 40;
     const results = Array.from({ length: n }, (_, i) => play(i + 1, strat, false, "engineer", "straight", { full, managePolicies: managed }));
     const avg = (f: (s: GameState) => number) => (results.reduce((n, s) => n + f(s), 0) / results.length).toFixed(1);

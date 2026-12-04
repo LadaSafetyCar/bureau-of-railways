@@ -16,10 +16,11 @@ export const GOVERNMENT_DEFAULTS: Record<Party, { railAttitude: number }> = {
 
 /**
  * NSW state elections. incumbentChance is the historical baseline that the sitting
- * government is returned; rail performance nudges it up or down.
+ * government is returned; rail performance nudges it up or down (railWeight scales that
+ * nudge: in March 2003 the campaign was all but over before Waterfall registered).
  */
-export const ELECTIONS: { date: GameDate; incumbentChance: number }[] = [
-  { date: d(2003, 3), incumbentChance: 0.93 },
+export const ELECTIONS: { date: GameDate; incumbentChance: number; railWeight?: number }[] = [
+  { date: d(2003, 3), incumbentChance: 0.97, railWeight: 0.3 },
   { date: d(2007, 3), incumbentChance: 0.8 },
   { date: d(2011, 3), incumbentChance: 0.08 },
   { date: d(2015, 3), incumbentChance: 0.85 },

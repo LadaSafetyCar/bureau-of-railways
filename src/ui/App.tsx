@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  acknowledge, advance, choose, decideContract, findCandidates, hireCandidate, markRead, newGame, renameFleetClass,
+  acknowledge, advance, answerPressConference, beginResearch, buildFacility, choose, peopleAction, startLineWork, decideContract, findCandidates, hireCandidate, markRead, newGame, renameFleetClass,
   sackStaff, setPolicies, type NewGameConfig,
 } from "../engine/game";
 import type { AppliedDeltas } from "../engine/effects";
@@ -25,6 +25,7 @@ export function App() {
   const [result, setResult] = useState<LastResult | null>(null);
   const [skipped, setSkipped] = useState(0);
   const [view, setView] = useState<ScreenId>("inbox");
+  const [peopleMessage, setPeopleMessage] = useState("");
   const [saved] = useState(() => loadAutosave());
   const fileRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState("");
@@ -128,6 +129,16 @@ export function App() {
       onQuit={() => { setScreen("title"); }}
       onNewGame={() => { clearAutosave(); setGame(null); setScreen("setup"); }}
       onLoad={load}
+      onLineWork={(line, w) => setGame(startLineWork(game, line, w))}
+      onBuild={(id) => setGame(buildFacility(game, id))}
+      onResearch={(id) => setGame(beginResearch(game, id))}
+      onPeople={(a) => { const r = peopleAction(game, a); setPeopleMessage(r.message); setGame(r.state); }}
+      peopleMessage={peopleMessage}
+      onPress={(tones) => {
+        const r = answerPressConference(game, tones);
+        setResult({ title: "Press conference", label: r.trust >= 0 ? "A good day in front of the cameras" : "A rough day in front of the cameras", applied: { trust: r.trust }, outcome: r.lines.join(" ") });
+        setGame(r.state);
+      }}
     />
   );
 }
