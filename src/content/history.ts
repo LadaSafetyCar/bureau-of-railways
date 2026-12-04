@@ -15,15 +15,61 @@ export const GOVERNMENT_DEFAULTS: Record<Party, { railAttitude: number }> = {
 };
 
 /**
- * NSW state elections. incumbentChance is the historical baseline that the sitting
- * government is returned; rail performance nudges it up or down (railWeight scales that
- * nudge: in March 2003 the campaign was all but over before Waterfall registered).
+ * NSW state elections, modelled as a two-party-preferred (2PP) vote. See
+ * docs/research/nsw-elections-and-rail.md.
+ *
+ * labor2pp is the real result [approx]. laborMood is what is left of it once time in office
+ * is taken out (see fatigue() in engine/politics.ts): mood = 2PP - 50 + Labor's fatigue, or
+ * - the Coalition's fatigue when it governed. In alt history the mood carries over, but
+ * fatigue is recomputed for whoever actually holds office.
+ *
+ * salience scales the rail effect: how much the railway mattered at that election [guess].
  */
-export const ELECTIONS: { date: GameDate; incumbentChance: number; railWeight?: number }[] = [
-  { date: d(2003, 3), incumbentChance: 0.97, railWeight: 0.3 },
-  { date: d(2007, 3), incumbentChance: 0.8 },
-  { date: d(2011, 3), incumbentChance: 0.08 },
-  { date: d(2015, 3), incumbentChance: 0.85 },
-  { date: d(2019, 3), incumbentChance: 0.72 },
-  { date: d(2023, 3), incumbentChance: 0.3 },
+export interface ElectionDef { date: GameDate; labor2pp: number; laborMood: number; salience: number }
+export const ELECTIONS: ElectionDef[] = [
+  { date: d(2003, 3), labor2pp: 56, laborMood: 9, salience: 0.3 },
+  { date: d(2007, 3), labor2pp: 52, laborMood: 8, salience: 0.8 },
+  { date: d(2011, 3), labor2pp: 36, laborMood: -5, salience: 0.6 },
+  { date: d(2015, 3), labor2pp: 46, laborMood: -4, salience: 1.0 },
+  { date: d(2019, 3), labor2pp: 48, laborMood: -5, salience: 0.8 },
+  { date: d(2023, 3), labor2pp: 54, laborMood: -2, salience: 0.7 },
 ];
+
+/** Labor took office in March 1995. */
+export const LABOR_SINCE = 1995;
+
+/**
+ * What each party does differently in government [guess, based on 2003-2023 NSW history].
+ * These change the player's options, not just the Minister's name.
+ */
+export interface PartyProfile {
+  /** Shown on the election card. */
+  platform: string[];
+  /** Multiplier on Treasury's January capital grant. */
+  grant: number;
+  /** Shift in where the union's mood settles. */
+  unionClimate: number;
+  /** Minister mood change each month while fares rise above CPI. */
+  fareRiseAnnoyance: number;
+  /** Minister's reaction to a hard line with the union, and to concessions. */
+  hardlineMinister: number;
+  concedeMinister: number;
+}
+export const PARTY_PROFILES: Record<Party, PartyProfile> = {
+  Labor: {
+    platform: [
+      "Friendly with the rail unions: their mood settles higher, and you can offer a joint safety charter.",
+      "No privatisation: contracted-out maintenance is brought back in house.",
+      "Fare rises above inflation annoy the Minister every month.",
+    ],
+    grant: 1, unionClimate: 5, fareRiseAnnoyance: -0.4, hardlineMinister: 1, concedeMinister: 0,
+  },
+  Coalition: {
+    platform: [
+      "Asset sales fund a capital grant 15% bigger.",
+      "Confrontational with the unions: their mood settles lower, and the Minister likes a hard line.",
+      "Open to contracting out: you can outsource track maintenance to save money.",
+    ],
+    grant: 1.15, unionClimate: -5, fareRiseAnnoyance: 0, hardlineMinister: 5, concedeMinister: -3,
+  },
+};

@@ -10,7 +10,7 @@ Starting stats: **Safety 28, Public Trust 35, Workforce Morale 30, Government Co
 
 ## Modes
 
-- **Realist** (built): real Sydney history, real budgets, and state elections (2003, 2007, 2011, 2015, 2019, 2023) that can change the government. The goal is to steer toward a better railway than the real one.
+- **Realist** (built): real Sydney history, real budgets, and state elections (2003, 2007, 2011, 2015, 2019, 2023) that can change the government, each party with its own platform. The goal is to steer toward a better railway than the real one.
 - **Tycoon** (not built yet): video-gamey freedom, such as naming rights, air-rights development, premium services, privatisation and new lines. The government's attitude is fixed rather than election-driven.
 
 ## Principles
@@ -124,7 +124,21 @@ Instead of buying an off-the-shelf model, you can design your own train and orde
 - Every three months you can meet each of them: ask the Minister for money, give a private briefing, offer the union a concession or take a hard line.
 - **Press conferences** come in March, July and November and after serious incidents. Journalists ask about your three weakest areas. You answer each one confidently (pays off only if the numbers back you), honestly (safe, small gain, can embarrass the Minister) or by deflecting (pleases the Minister, costs Trust).
 - A change of government at an election brings a new Minister.
-- The March 2003 election reacts only lightly to rail (Labor won it comfortably, weeks after Waterfall), so the Coalition wins it only rarely.
+
+## Elections and party platforms
+
+Based on [research/nsw-elections-and-rail.md](research/nsw-elections-and-rail.md).
+
+- **The vote.** Each election is a two-party-preferred vote for the sitting government: 50 + general mood + time in office + your railway.
+  - *General mood* comes from the real result with time in office taken out. It carries over into alt history.
+  - *Time in office* costs nothing for four years, then 0.75 points a year, recomputed for whoever actually governs. So if the Coalition wins in 2007, 2011 no longer punishes it for Labor's 16 years.
+  - *Your railway* is a weighted mix of Trust, on-time running and Government Confidence over the last 12 months (the last 6 count double), plus fading shocks: a serious incident -1.5, a strike -0.8, a legacy project opening +0.6. It is scaled by how much rail mattered at that election (2003: 0.3, 2015: 1.0) and capped at 3 points.
+  - The win chance follows a logistic curve centred on 50%. With a neutral railway the model reproduces the real results: Labor 56% in 2003, 52% in 2007, 36% in 2011.
+- **What players see.** The Stakeholders screen shows a live forecast and its breakdown. The election card shows the breakdown and, after a change of government, the new party's platform.
+- **Party platforms** [guess, from 2003-2023 NSW history]:
+  - Labor: friendlier unions (their mood settles 5 higher); a one-off joint safety charter with the union; fare rises above inflation annoy the Minister; a hard line with the union earns little. Labor brings contracted-out maintenance back in house, at a cost of $20M.
+  - Coalition: a 15% bigger capital grant from asset sales; less friendly unions (their mood settles 5 lower); the Minister loves a hard line and dislikes concessions; you can contract out track maintenance, which saves $4M a month but costs 3 points of track condition and makes the union furious.
+- **Briefing the Opposition** annoys the Minister and costs Government Confidence. If the Opposition then wins, their Minister starts on your side.
 
 ## Rules (src/engine)
 

@@ -1,7 +1,7 @@
 // Public game API used by the UI, tests and the simulation script.
 // Functions take a state and return a new state; the input is never mutated.
 import { INITIAL_FLEET } from "../content/fleet";
-import { GOVERNMENT_DEFAULTS, START, SLICE_END } from "../content/history";
+import { GOVERNMENT_DEFAULTS, LABOR_SINCE, START, SLICE_END } from "../content/history";
 import { TRAITS } from "../content/traits";
 import { addMonths, monthIndex } from "./dates";
 import { applyEffects, AppliedDeltas, clamp, costMultiplier, round1 } from "./effects";
@@ -39,7 +39,8 @@ export function newGame(cfg: NewGameConfig): GameState {
     stats: { safety: 28, trust: 35, morale: 30, govt: 45 },
     systems: { signalling: 40, track: 50, fleet: 45, crew: 55, culture: 15 },
     cash: 300,
-    government: { party: "Labor", railAttitude: GOVERNMENT_DEFAULTS.Labor.railAttitude },
+    government: { party: "Labor", railAttitude: GOVERNMENT_DEFAULTS.Labor.railAttitude, since: LABOR_SINCE },
+    railShocks: [],
     policies: { maintenance: "standard", recruitment: "steady", fares: "cpi" },
     fleet: INITIAL_FLEET.map((f) => ({ ...f })),
     designs: [],
@@ -327,6 +328,8 @@ export function deserialize(text: string): GameState {
   s.union ??= newUnionLeader(s);
   s.cooldowns ??= {};
   s.designs ??= [];
+  s.railShocks ??= [];
+  s.government.since ??= s.government.party === "Labor" ? LABOR_SINCE : 2003;
   for (const k of Object.keys(s.stats) as (keyof typeof s.stats)[]) s.stats[k] = clamp(s.stats[k]);
   return s;
 }

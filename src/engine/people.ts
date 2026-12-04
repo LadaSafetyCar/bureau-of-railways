@@ -1,11 +1,13 @@
 // People outside RailCorp: the Transport Minister, the rail union's State Secretary, and the press.
 // They have moods and memories, like the personalities in Football Manager and Motorsport Manager.
+import { ELECTIONS, PARTY_PROFILES } from "../content/history";
+import { monthIndex } from "./dates";
 import { clamp, round1, applyEffects } from "./effects";
 import { averageCrowding } from "./lines";
 import { chance, nextRandom } from "./rng";
 import { otp } from "./sim";
 import { mail, staffFactor } from "./staff";
-import type { Choice, GameEvent, GameState, Personality, PressQuestion, PressTone } from "./types";
+import type { Choice, GameEvent, GameState, Party, Personality, PressQuestion, PressTone } from "./types";
 
 const FIRST = ["Carl", "Joanne", "Michael", "Linda", "Eric", "Gladys", "John", "Penny", "Andrew", "Kristina", "David", "Jodi", "Barry", "Rhoda", "Frank"];
 const LAST = ["Scully", "Rees", "Costa", "Watkins", "Lynch", "Beattie", "Walsh", "Hanlon", "Mitchell", "Doran", "Gibbons", "Marr", "Pearce", "Tierney", "Kane"];
@@ -88,26 +90,41 @@ export function reactToChoice(s: GameState, ev: GameEvent, c: Choice) {
 export function peopleTick(s: GameState) {
   const mTarget = 50 + (s.stats.govt - 50) * 0.5;
   s.minister.mood = round1(clamp(s.minister.mood + (mTarget - s.minister.mood) * 0.03));
-  const uTarget = 45 + (s.stats.morale - 45) * 0.6;
+  const uTarget = 45 + (s.stats.morale - 45) * 0.6 + PARTY_PROFILES[s.government.party].unionClimate;
   s.union.mood = round1(clamp(s.union.mood + (uTarget - s.union.mood) * 0.03));
   // A furious union walks out.
   const militancy = s.union.trait === "Militant" ? 1.5 : s.union.trait === "Pragmatic" ? 0.6 : 1;
   if (s.union.mood < 25 && chance(s, 0.05 * militancy) && !s.queue.some((q) => q.kind === "event" && q.eventId === "strike")) {
     s.queue.push({ kind: "event", eventId: "strike" });
+    s.railShocks?.unshift({ date: { ...s.date }, swing: -0.8, text: "Rail strike" });
     mail(s, `${s.union.name}, ${s.union.title}`, "Notice of industrial action", "Our members have voted. You were warned.", "bad");
   }
 }
 
 // ---------- Quarterly actions ----------
 
-export type PeopleAction = "lobby" | "brief" | "concede" | "hardline";
+export type PeopleAction = "lobby" | "brief" | "opposition" | "contract" | "concede" | "hardline" | "charter";
 
-export const ACTIONS: Record<PeopleAction, { label: string; who: "minister" | "union"; blurb: string }> = {
+export const ACTIONS: Record<PeopleAction, { label: string; who: "minister" | "union"; blurb: string; party?: Party; once?: boolean }> = {
   lobby: { label: "Ask the Minister for money", who: "minister", blurb: "Works if they like you (mood 55+). Spends goodwill either way." },
   brief: { label: "Give the Minister a private briefing", who: "minister", blurb: "No surprises. Improves their mood." },
   concede: { label: "Offer the union a concession", who: "union", blurb: "Small improvements to rosters and facilities. Costs $4M." },
-  hardline: { label: "Take a hard line with the union", who: "union", blurb: "Pleases the Minister. The union won't forget." },
+  hardline: { label: "Take a hard line with the union", who: "union", blurb: "The union won't forget. A Coalition Minister loves it." },
+  opposition: { label: "Brief the Opposition", who: "minister", blurb: "Annoys the Minister now. If the Opposition wins the next election, their Minister starts on your side." },
+  contract: { label: "Propose contracting out track maintenance", who: "minister", party: "Coalition", once: true, blurb: "Saves $4M a month. The union will be furious, and track condition settles 3 points lower." },
+  charter: { label: "Sign a joint safety charter with the union", who: "union", party: "Labor", once: true, blurb: "Costs $3M. Builds safety culture and trust with the union." },
 };
+
+/** Why an action can't be taken now, or null. */
+export function actionBlocked(s: GameState, a: PeopleAction): string | null {
+  const def = ACTIONS[a];
+  if (def.party && s.government.party !== def.party) return `Only a ${def.party} government would agree to this.`;
+  if (def.once && s.flags[`did_${a}`]) return "Already done.";
+  if (a === "contract" && s.flags.outsourced) return "Maintenance is already contracted out.";
+  const wait = actionCooldown(s, a);
+  if (wait > 0) return `Available in ${wait} month${wait === 1 ? "" : "s"}`;
+  return null;
+}
 
 export function actionCooldown(s: GameState, a: PeopleAction): number {
   const key = ACTIONS[a].who;
@@ -118,8 +135,11 @@ export function actionCooldown(s: GameState, a: PeopleAction): number {
 }
 
 export function doAction(s: GameState, a: PeopleAction): string {
-  if (actionCooldown(s, a) > 0) throw new Error("Not yet");
+  const blocked = actionBlocked(s, a);
+  if (blocked) throw new Error(blocked);
   s.cooldowns[ACTIONS[a].who] = s.date.year * 12 + s.date.month;
+  if (ACTIONS[a].once) s.flags[`did_${a}`] = true;
+  const profile = PARTY_PROFILES[s.government.party];
   switch (a) {
     case "lobby": {
       if (s.minister.mood >= 55) {
@@ -138,12 +158,34 @@ export function doAction(s: GameState, a: PeopleAction): string {
     case "concede":
       applyEffects(s, { cash: -4, morale: 2 }, { tags: ["industrial"] });
       adjustUnion(s, 8, "You offered a concession");
+      if (profile.concedeMinister) adjustMinister(s, profile.concedeMinister, "You gave in to the union");
       return `${s.union.name} accepts, and tells members it was a win.`;
     case "hardline":
       adjustUnion(s, -7, "You took a hard line");
-      adjustMinister(s, 3, "You stood up to the union");
+      adjustMinister(s, profile.hardlineMinister, "You stood up to the union");
       applyEffects(s, { govt: 1 });
-      return `${s.union.name} storms out. The Minister's office sends a thumbs up.`;
+      return profile.hardlineMinister >= 3
+        ? `${s.union.name} storms out. The Minister's office sends a thumbs up.`
+        : `${s.union.name} storms out. The Minister's office is quiet; this government needs the unions.`;
+    case "opposition": {
+      const next = ELECTIONS.find((e) => monthIndex(e.date) > monthIndex(s.date));
+      adjustMinister(s, -4, "You went behind their back to the Opposition");
+      applyEffects(s, { govt: -2 });
+      if (next) s.flags.briefedOpposition = next.date.year;
+      return next
+        ? `The Shadow Minister is grateful for the briefing. ${s.minister.name} has heard about it.`
+        : "There are no more elections before the end of your term. The Shadow Minister is polite but uninterested.";
+    }
+    case "contract":
+      s.flags.outsourced = true;
+      adjustMinister(s, 8, "You offered to contract out maintenance");
+      adjustUnion(s, -15, "You contracted out track maintenance");
+      applyEffects(s, { morale: -4 }, { tags: ["industrial"] });
+      return `${s.minister.name} is delighted. Track maintenance goes to a private contractor, saving $4M a month. ${s.union.name} calls it a betrayal.`;
+    case "charter":
+      applyEffects(s, { cash: -3, culture: 4, safety: 1 }, { tags: ["safety"] });
+      adjustUnion(s, 10, "You signed a joint safety charter");
+      return `You and ${s.union.name} sign a joint safety charter. Drivers and managers will investigate incidents together.`;
   }
 }
 

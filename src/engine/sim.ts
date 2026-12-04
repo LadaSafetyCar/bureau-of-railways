@@ -1,6 +1,7 @@
 // The monthly simulation: budget, network decay, projects, stat drift and what interrupts the player.
+import { grantMultiplier, politicsTick, recordRailShock, runElection } from "./politics";
 import { designBonus, designEnergySaving } from "./trains";
-import { ELECTIONS, GOVERNMENT_DEFAULTS } from "../content/history";
+import { ELECTIONS } from "../content/history";
 import { EVENTS } from "../content/events";
 import { addMonths, formatDate, inWindow, monthIndex, monthsBetween, sameMonth } from "./dates";
 import { applyEffects, clamp, round1 } from "./effects";
@@ -8,9 +9,9 @@ import { boardDrift, reviewObjectives } from "./board";
 import { chance, pickWeighted } from "./rng";
 import { facilityUpkeep, level, researched, researchMoney, researchTick } from "./hq";
 import { averageCrowding, lineWear, ridership, servicesCost } from "./lines";
-import { newMinister, peopleTick, pressConference } from "./people";
+import { peopleTick, pressConference } from "./people";
 import { annualSalaries, checkContracts, developStaff, mail, senderFor, staffFactor } from "./staff";
-import type { GameEvent, GameState, HeadlineStat, Party, Snapshot } from "./types";
+import type { GameEvent, GameState, HeadlineStat, Snapshot } from "./types";
 import { SYSTEM_STATS } from "./types";
 
 // ---------- Derived figures ----------
@@ -74,7 +75,7 @@ export function budget(s: GameState): BudgetLines {
   const overtime = s.systems.crew < 50 ? (50 - s.systems.crew) * 0.3 : 0;
   const staff = 95 + { freeze: -1.5, steady: 0, expand: 3 }[s.policies.recruitment] + overtime +
     (typeof s.flags.wageDeal === "number" ? s.flags.wageDeal : 0) + annualSalaries(s) / 12000;
-  const maintenance = 45 + { lean: -5, standard: 0, intensive: 6 }[s.policies.maintenance];
+  const maintenance = 45 + { lean: -5, standard: 0, intensive: 6 }[s.policies.maintenance] - (s.flags.outsourced ? 4 : 0);
   const zoo = zooPenalty(s);
   const projects = s.projects.reduce((n, p) => n + p.monthlyCost, 0);
   const efficiency = 1.2 * staffFactor(s, "cfo");
@@ -91,7 +92,7 @@ export function budget(s: GameState): BudgetLines {
 
 /** January capital grant from Treasury, $M. */
 export function capitalGrant(s: GameState): number {
-  return Math.round(15 + 0.9 * s.stats.govt + 0.4 * s.government.railAttitude + (s.minister ? (s.minister.mood - 50) * 0.5 : 0));
+  return Math.round((15 + 0.9 * s.stats.govt + 0.4 * s.government.railAttitude + (s.minister ? (s.minister.mood - 50) * 0.5 : 0)) * grantMultiplier(s));
 }
 
 const num = (v: unknown) => (typeof v === "number" ? v : 0);
@@ -102,7 +103,7 @@ export function equilibrium(s: GameState): Record<"signalling" | "track" | "flee
   const eng = 4 * staffFactor(s, "engineer");
   return {
     signalling: clamp(38 + num(s.flags.eq_signalling) + eng + (researched(s, "etcs_integration") ? 6 : 0)),
-    track: clamp({ lean: 36, standard: 48, intensive: 60 }[m] + num(s.flags.eq_track) + eng),
+    track: clamp({ lean: 36, standard: 48, intensive: 60 }[m] + num(s.flags.eq_track) + eng - (s.flags.outsourced ? 3 : 0)),
     fleet: clamp(56 - 30 * oldFleetShare(s) + { lean: -8, standard: 0, intensive: 7 }[m] + num(s.flags.eq_fleet) +
       4 * level(s, "depots") + (researched(s, "predictive") ? 5 : 0) + designBonus.fleet(s)),
     crew: clamp({ freeze: 35, steady: 55, expand: 72 }[s.policies.recruitment] + 4 * level(s, "college")),
@@ -167,27 +168,6 @@ function scheduledEvents(s: GameState): GameEvent[] {
 
 // ---------- Elections ----------
 
-function runElection(s: GameState, year: number, baseIncumbentChance: number, railWeight = 1) {
-  const p = clamp(baseIncumbentChance + ((s.stats.trust - 50) * 0.004 + (s.stats.govt - 50) * 0.002) * railWeight, 0.02, 0.98);
-  const incumbent = s.government.party;
-  const keeps = chance(s, p);
-  const winner: Party = keeps ? incumbent : incumbent === "Labor" ? "Coalition" : "Labor";
-  if (keeps) {
-    applyEffects(s, {
-      govt: 3,
-      news: { text: `${winner} returned at the ${year} state election.`, tone: "neutral" },
-    });
-  } else {
-    s.government.party = winner;
-    s.government.railAttitude = GOVERNMENT_DEFAULTS[winner].railAttitude;
-    s.stats.govt = round1((s.stats.govt + 50) / 2 - 5);
-    applyEffects(s, { news: { text: `Change of government: ${winner} wins the ${year} state election.`, tone: "neutral" } });
-    s.minister = newMinister(s);
-    mail(s, senderFor(s, "comms"), "A new Minister", `${winner} has won government. The incoming Transport Minister owes us nothing. Expect Government Confidence to start again from neutral.`);
-  }
-  s.queue.push({ kind: "election", year, winner, changed: !keeps });
-}
-
 // ---------- Quarterly operations report ----------
 
 function opsReport(s: GameState) {
@@ -223,6 +203,7 @@ export function tickMonth(s: GameState): void {
   lineWear(s);
   researchTick(s);
   peopleTick(s);
+  politicsTick(s);
   for (const k of SYSTEM_STATS) sys[k] = round1(sys[k]);
 
   // Money.
@@ -251,6 +232,7 @@ export function tickMonth(s: GameState): void {
         if (gain && gain > 0) s.flags[`eq_${k}`] = round1(num(s.flags[`eq_${k}`]) + gain * keep);
       }
       s.completedProjects.push({ id: p.id, name: p.name, date: { ...s.date }, legacy: p.legacy ?? 0 });
+      if ((p.legacy ?? 0) > 0) recordRailShock(s, 0.6, `${p.name} opened`);
       mail(s, senderFor(s, "engineer"), `${p.name} complete`, `${p.name} has been handed over${p.delays ? `, ${p.delays} month${p.delays === 1 ? "" : "s"} late` : " on schedule"}. You should see the benefits from now on.`, "good");
       s.news.unshift({ date: { ...s.date }, text: `${p.name} completed${p.delays ? ` (${p.delays} month${p.delays === 1 ? "" : "s"} late)` : ""}.`, tone: "good" });
     }
@@ -284,7 +266,7 @@ function queueInterrupts(s: GameState) {
   checkContracts(s);
 
   if (s.mode === "realist") {
-    for (const el of ELECTIONS) if (sameMonth(el.date, s.date)) runElection(s, el.date.year, el.incumbentChance, el.railWeight);
+    for (const el of ELECTIONS) if (sameMonth(el.date, s.date)) runElection(s, el);
   }
 
   let events = 0;
@@ -308,7 +290,10 @@ function queueInterrupts(s: GameState) {
     if (!picked && events === 0 && chance(s, minor)) picked = pickWeighted(s, eligiblePoolEvents(s, "minor"), (e) => e.weight ?? 1);
     if (!picked && events === 0 && chance(s, 0.4)) picked = pickWeighted(s, eligiblePoolEvents(s), (e) => e.weight ?? 1);
     if (picked) s.queue.push({ kind: "event", eventId: picked.id });
-    if (picked?.incident === "serious") pressConference(s, "incident");
+    if (picked?.incident === "serious") {
+      pressConference(s, "incident");
+      recordRailShock(s, -1.5, picked.title);
+    }
   }
 
   const isEnd = monthIndex(s.date) >= monthIndex(s.endDate);

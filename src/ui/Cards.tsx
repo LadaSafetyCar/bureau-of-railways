@@ -7,6 +7,7 @@ import { metricValue } from "../engine/board";
 import { advise, CATEGORY_ROLE, contractLine, rating, ROLE_INFO, senderFor, stars } from "../engine/staff";
 import { useState } from "react";
 import { TONES } from "../engine/people";
+import { PARTY_PROFILES } from "../content/history";
 import type { GameState, Interrupt, PressQuestion, PressTone, Role } from "../engine/types";
 import { AttributeList } from "./StaffView";
 import type { LastResult } from "./App";
@@ -167,7 +168,25 @@ export function InterruptView({ game, interrupt, onChoose, onAcknowledge, onNewG
             ? "A new Transport Minister arrives with new priorities and no loyalty to you. Government Confidence resets toward neutral; you will have to earn it again."
             : "The government is returned. The Minister stays, and Cabinet's view of CityRail carries over into the new term."}
         </p>
-        <p className="muted">Rail was one issue among many. Public Trust in the railway nudged the result.</p>
+        {interrupt.share !== undefined && interrupt.parts && (
+          <>
+            <p>The sitting government's share of the two-party vote: <strong>{interrupt.share}%</strong>.</p>
+            <table className="table">
+              <tbody>
+                {interrupt.parts.map((p) => (
+                  <tr key={p.label}><td>{p.label}</td><td className={p.value > 0 ? "good" : p.value < 0 ? "bad" : ""}>{p.value > 0 ? "+" : ""}{p.value.toFixed(1)}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </>
+        )}
+        {interrupt.changed && (
+          <>
+            <h3>The new government's approach</h3>
+            <ul>{PARTY_PROFILES[interrupt.winner].platform.map((x) => <li key={x}>{x}</li>)}</ul>
+          </>
+        )}
+        <p className="muted">A great railway helps, but it can't save a tired government.</p>
         <button className="primary" onClick={onAcknowledge}>Continue</button>
       </article>
     );

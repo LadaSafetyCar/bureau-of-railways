@@ -6,7 +6,9 @@ import { formatDate } from "../engine/dates";
 import { costMultiplier } from "../engine/effects";
 import { facilityBlocked, facilitySpec, level, researchBlocked, researched } from "../engine/hq";
 import { allLineMetrics, averageCrowding, LINE_WORKS, lineWorkBlocked, lineWorkSpec, ridership, type LineWork } from "../engine/lines";
-import { ACTIONS, actionCooldown, moodWord, type PeopleAction } from "../engine/people";
+import { ACTIONS, actionBlocked, moodWord, type PeopleAction } from "../engine/people";
+import { forecast, nextElection, yearsInOffice } from "../engine/politics";
+import { PARTY_PROFILES } from "../content/history";
 import type { FacilityId, GameState, Personality } from "../engine/types";
 import { Bar } from "./Charts";
 import { NetworkMap } from "./NetworkMap";
@@ -202,12 +204,12 @@ export function StakeholdersScreen({ game: s, onAction, lastMessage }: {
 }) {
   const buttons = (who: "minister" | "union") =>
     (Object.keys(ACTIONS) as PeopleAction[]).filter((a) => ACTIONS[a].who === who).map((a) => {
-      const wait = actionCooldown(s, a);
+      const blocked = actionBlocked(s, a);
       return (
-        <button key={a} className="choice" disabled={wait > 0} onClick={() => onAction(a)}>
-          <span className="choice-label">{ACTIONS[a].label}</span>
+        <button key={a} className="choice" disabled={!!blocked} onClick={() => onAction(a)}>
+          <span className="choice-label">{ACTIONS[a].label}{ACTIONS[a].party && <span className="tag">{ACTIONS[a].party} only</span>}</span>
           <span className="choice-detail">{ACTIONS[a].blurb}</span>
-          {wait > 0 && <span className="choice-locked">Available in {wait} month{wait === 1 ? "" : "s"}</span>}
+          {blocked && <span className="choice-locked">{blocked}</span>}
         </button>
       );
     });
@@ -226,6 +228,33 @@ export function StakeholdersScreen({ game: s, onAction, lastMessage }: {
         <div className="works">{buttons("union")}</div>
       </div>
       {lastMessage && <div className="panel span-all"><h2>Latest meeting</h2><p>{lastMessage}</p></div>}
+      <ElectionPanel game={s} />
+    </div>
+  );
+}
+
+function ElectionPanel({ game: s }: { game: GameState }) {
+  const el = nextElection(s);
+  const party = s.government.party;
+  const years = Math.max(0, Math.floor(yearsInOffice(s)));
+  const f = el ? forecast(s, el) : undefined;
+  return (
+    <div className="panel span-all">
+      <h2>Politics</h2>
+      <p>
+        <strong>{party}</strong> has governed for {years} year{years === 1 ? "" : "s"}.{" "}
+        {f && el ? <>Next state election: March {el.date.year}. If it were held today, {party} would get about <strong>{Math.round(f.share)}%</strong> of the two-party vote.</> : "No more elections before the end of your term."}
+      </p>
+      {f && (
+        <div className="line-figs">
+          {f.parts.map((p) => (
+            <div key={p.label}><span className="muted small">{p.label}</span><strong className={p.value > 0 ? "good" : p.value < 0 ? "bad" : ""}>{p.value > 0 ? "+" : ""}{p.value.toFixed(1)}</strong></div>
+          ))}
+        </div>
+      )}
+      <h3>What this government does differently</h3>
+      <ul className="small">{PARTY_PROFILES[party].platform.map((x) => <li key={x}>{x}</li>)}</ul>
+      <p className="muted small">Elections turn mostly on the general mood and how long a government has been in office. Your railway can move the vote by up to 3 points, more in elections where rail is a big issue.</p>
     </div>
   );
 }

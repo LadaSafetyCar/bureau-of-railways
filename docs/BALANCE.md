@@ -66,3 +66,13 @@ The slice still has a sensible spread. The full run is now too easy for the best
 Changes made so far to rein it in: rising facility running costs, line works that stop at a condition of 80, a cap of two station upgrades per line, and a smaller permanent gain from line works.
 
 **Next step (guess):** tune the full run again once 2007-2026 content adds crises and costs. If it is still too easy, the likely levers are a lower on-time ceiling than 98%, smaller facility effects, and a Treasury claw-back of idle cash. For ablation runs: `SIM_SKIP=hq,research,lines npx tsx scripts/simulate.ts full only=best`.
+
+## Elections (after the 2PP rework)
+
+Full-run bot elections, as a sequence for 2003, 2007, 2011, 2015, 2019 and 2023 (C = change of government):
+
+- Principled bot: the real sequence (held, held, change, held, held, change) in 31 of 40 games. The Coalition won 2007 in 4 of 40 games.
+- Cynical bot: lost the 2007 election in about half of the games that reached it.
+- Best bot: won 2007 in 10 of 12 games. The other 2 are the baseline upset rate (Labor about 52% before rail).
+
+The slice scores barely moved (best 58, principled 49, random 40, cynical 31).

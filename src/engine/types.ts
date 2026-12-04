@@ -26,6 +26,8 @@ export interface Government {
   party: Party;
   /** How much the government of the day backs rail spending, 0-100. */
   railAttitude: number;
+  /** Year the party took office. */
+  since: number;
 }
 
 export type MaintenancePolicy = "lean" | "standard" | "intensive";
@@ -108,7 +110,7 @@ export interface Snapshot {
 export type Interrupt =
   | { kind: "event"; eventId: string }
   | { kind: "audit"; year: number }
-  | { kind: "election"; year: number; winner: Party; changed: boolean }
+  | { kind: "election"; year: number; winner: Party; changed: boolean; share?: number; parts?: { label: string; value: number }[] }
   | { kind: "board"; year: number }
   | { kind: "contract"; staffId: string }
   | { kind: "sacked" }
@@ -174,6 +176,8 @@ export interface GameState {
   policies: Policies;
   fleet: FleetClass[];
   designs: TrainDesign[];
+  /** Rail news that moves votes and fades over 18 months. */
+  railShocks: { date: GameDate; swing: number; text: string }[];
   projects: Project[];
   completedProjects: { id: string; name: string; date: GameDate; legacy: number }[];
   flags: Record<string, number | boolean | string>;
