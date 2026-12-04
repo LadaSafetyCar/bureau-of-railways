@@ -1,5 +1,6 @@
 // Per-line performance: each line has its own condition offsets, services and crowding.
 // The network-wide systems are the baseline; lines differ from it.
+import { effectiveCars } from "./trains";
 import { INITIAL_FLEET } from "../content/fleet";
 import { LINE_BY_ID, LINES, TOTAL_WEIGHT } from "../content/lines";
 import { clamp, round1 } from "./effects";
@@ -21,8 +22,7 @@ export function ridership(s: GameState): number {
 
 /** Fleet size relative to 2003. New fleets relieve crowding everywhere. */
 export function capacityFactor(s: GameState): number {
-  const cars = s.fleet.reduce((n, f) => n + f.cars, 0);
-  return Math.max(0.6, cars / INITIAL_CARS);
+  return Math.max(0.6, effectiveCars(s) / INITIAL_CARS);
 }
 
 export interface LineMetrics {

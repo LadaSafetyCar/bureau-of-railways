@@ -8,11 +8,12 @@ import { applyEffects, AppliedDeltas, clamp, costMultiplier, round1 } from "./ef
 import { seedFromString } from "./rng";
 import { eventById, snapshot, tickMonth } from "./sim";
 import { setObjectives } from "./board";
-import { fire, hire, initialTeam, mail, renewContract, searchCandidates } from "./staff";
+import { fire, hire, initialTeam, mail, renewContract, searchCandidates, senderFor } from "./staff";
+import { designFrozen, orderBlocked, orderSpec, rateDesign } from "./trains";
 import { facilityBlocked, facilitySpec, initialFacilities, startResearch } from "./hq";
 import { initialLines, lineWorkBlocked, lineWorkSpec, type LineWork } from "./lines";
-import { answerPress, doAction, newMinister, newUnionLeader, reactToChoice, type PeopleAction } from "./people";
-import type { FacilityId, PressTone, ProjectSpec, Role } from "./types";
+import { adjustUnion, answerPress, doAction, newMinister, newUnionLeader, reactToChoice, type PeopleAction } from "./people";
+import type { FacilityId, PressTone, ProjectSpec, Role, TrainDesign } from "./types";
 import type { Choice, GameDate, GameState, Mode, Policies } from "./types";
 
 export interface NewGameConfig {
@@ -41,6 +42,7 @@ export function newGame(cfg: NewGameConfig): GameState {
     government: { party: "Labor", railAttitude: GOVERNMENT_DEFAULTS.Labor.railAttitude },
     policies: { maintenance: "standard", recruitment: "steady", fares: "cpi" },
     fleet: INITIAL_FLEET.map((f) => ({ ...f })),
+    designs: [],
     projects: [],
     completedProjects: [],
     flags: {},
@@ -197,6 +199,43 @@ export function buildFacility(state: GameState, id: FacilityId): GameState {
   return s;
 }
 
+/** Save a new design or update an unordered one. */
+export function saveDesign(state: GameState, d: TrainDesign): GameState {
+  const s = clone(state);
+  if (designFrozen(s, d.id)) throw new Error("This design has been ordered and can't be changed. Copy it instead.");
+  const copy = { id: d.id, name: d.name.trim() || d.id, parts: { ...d.parts } };
+  const i = s.designs.findIndex((x) => x.id === d.id);
+  if (i >= 0) s.designs[i] = copy;
+  else s.designs.push(copy);
+  return s;
+}
+
+export function deleteDesign(state: GameState, id: string): GameState {
+  const s = clone(state);
+  if (designFrozen(s, id)) throw new Error("Ordered designs stay on file.");
+  s.designs = s.designs.filter((d) => d.id !== id);
+  return s;
+}
+
+/** Order a fleet of a saved design, optionally retiring the same number of cars of an old class. */
+export function orderFleet(state: GameState, designId: string, cars: number, replace?: string): GameState {
+  const s = clone(state);
+  const d = s.designs.find((x) => x.id === designId);
+  if (!d) throw new Error("No such design");
+  const blocked = orderBlocked(s, d, cars);
+  if (blocked) throw new Error(blocked);
+  const spec = orderSpec(s, d, cars, replace);
+  const r = rateDesign(d);
+  startProject(s, spec);
+  if (r.govt) applyEffects(s, { govt: r.govt }, { tags: ["fleet"] });
+  if (r.family === "Hyundai Rotem") adjustUnion(s, -4, `You sent the ${d.name} order overseas`);
+  else if (r.govt > 0) adjustUnion(s, 2, `You kept the ${d.name} order local`);
+  mail(s, senderFor(s, "engineer"), `${d.name} ordered`,
+    `We've placed an order for ${cars} cars of ${d.name}. First deliveries in about ${spec.months} months.` +
+    (r.newParts ? ` It uses ${r.newParts} part${r.newParts === 1 ? "" : "s"} from our own lab, so there is some risk of delay.` : ""), "neutral");
+  return s;
+}
+
 export function beginResearch(state: GameState, id: string): GameState {
   const s = clone(state);
   startResearch(s, id);
@@ -287,6 +326,7 @@ export function deserialize(text: string): GameState {
   s.minister ??= newMinister(s);
   s.union ??= newUnionLeader(s);
   s.cooldowns ??= {};
+  s.designs ??= [];
   for (const k of Object.keys(s.stats) as (keyof typeof s.stats)[]) s.stats[k] = clamp(s.stats[k]);
   return s;
 }

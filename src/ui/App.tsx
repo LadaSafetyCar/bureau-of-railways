@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  acknowledge, advance, answerPressConference, beginResearch, buildFacility, choose, peopleAction, startLineWork, decideContract, findCandidates, hireCandidate, markRead, newGame, renameFleetClass,
+  acknowledge, advance, answerPressConference, beginResearch, buildFacility, choose, deleteDesign, orderFleet, saveDesign, peopleAction, startLineWork, decideContract, findCandidates, hireCandidate, markRead, newGame, renameFleetClass,
   sackStaff, setPolicies, type NewGameConfig,
 } from "../engine/game";
 import type { AppliedDeltas } from "../engine/effects";
@@ -134,6 +134,9 @@ export function App() {
       onResearch={(id) => setGame(beginResearch(game, id))}
       onPeople={(a) => { const r = peopleAction(game, a); setPeopleMessage(r.message); setGame(r.state); }}
       peopleMessage={peopleMessage}
+      onSaveDesign={(d) => setGame(saveDesign(game, d))}
+      onDeleteDesign={(id) => setGame(deleteDesign(game, id))}
+      onOrderFleet={(id, cars, replace) => setGame(orderFleet(game, id, cars, replace))}
       onPress={(tones) => {
         const r = answerPressConference(game, tones);
         setResult({ title: "Press conference", label: r.trust >= 0 ? "A good day in front of the cameras" : "A rough day in front of the cameras", applied: { trust: r.trust }, outcome: r.lines.join(" ") });

@@ -342,3 +342,31 @@ legend { font-weight: 700; margin-bottom: 0.5em; font-size: 1.05rem; }
 @media (max-width: 1100px) {
   .lines-screen { grid-template-columns: 1fr; }
 }
+
+/* ---------- Train designer ---------- */
+.screen.designer { grid-template-columns: 1.2fr 1fr; align-items: start; }
+.screen.designer .col { display: grid; gap: 12px; align-content: start; min-width: 0; }
+.design-name { font: inherit; font-size: 1.3rem; font-weight: 700; background: var(--bg-2); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 4px 8px; min-width: 0; flex: 1 1 220px; }
+.train-preview { width: 100%; max-width: 760px; height: auto; display: block; margin-inline: auto !important; background: linear-gradient(#1b2b4d, #14213b 80%); border-radius: 6px; margin: 10px 0 6px; }
+.train-preview .rail { stroke: #5d6b86; stroke-width: 3; }
+.train-preview .car-body { stroke: #0b1222; stroke-width: 1.5; }
+.train-preview .car-window { fill: #2a3d63; stroke: #0b1222; stroke-width: 0.8; }
+.train-preview .car-door { stroke: #0b1222; stroke-width: 1; opacity: 0.9; }
+.train-preview .pantograph { stroke: #c7ccd1; stroke-width: 2; fill: none; }
+.train-preview .bogie rect { fill: #39445a; }
+.train-preview .bogie circle { fill: #222b3d; stroke: #8f9cb8; stroke-width: 1.5; }
+.train-preview .bogie .steer { stroke: var(--accent); stroke-width: 2; }
+.train-preview .bogie .sensor { fill: var(--elite); stroke: none; }
+.train-preview .battery { fill: #3ccf7a; opacity: 0.8; }
+.train-preview .car-camera { fill: #ef6b5b; }
+.train-preview .balise { fill: var(--accent); }
+.slot-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.slot-tabs button { padding: 4px 10px; font-size: 0.85rem; }
+.slot-tabs button.picked { background: var(--accent); color: #111a2e; border-color: var(--accent); font-weight: 700; }
+.ratings { grid-template-columns: auto 1fr auto; margin-bottom: 10px; }
+.ratings strong { color: var(--ink); min-width: 2ch; text-align: right; }
+.swatch-btn { display: inline-flex; padding: 3px; gap: 0; border-radius: 4px; }
+.swatch-btn i { display: block; width: 16px; height: 22px; }
+.swatch-btn.picked { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.designer select { font: inherit; background: var(--bg-2); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; max-width: 100%; }
+@media (max-width: 900px) { .screen.designer { grid-template-columns: 1fr; } }

@@ -2,6 +2,7 @@
 //   npm run sim            -> summary table
 //   npm run sim -- verbose -> one game's month-by-month log
 import {
+  orderFleet, saveDesign,
   acknowledge, advance, answerPressConference, beginResearch, buildFacility, choiceAvailable, choose, decideContract,
   findCandidates, hireCandidate, newGame, setPolicies, startLineWork,
 } from "../src/engine/game";
@@ -13,7 +14,8 @@ import { rating, ROLES } from "../src/engine/staff";
 import { CAMPAIGN_END } from "../src/content/history";
 import { addMonths, monthIndex } from "../src/engine/dates";
 import { formatDate } from "../src/engine/dates";
-import { eventById } from "../src/engine/sim";
+import { eventById, oldFleetShare } from "../src/engine/sim";
+import { rateDesign, suggestDesign } from "../src/engine/trains";
 import { score } from "../src/engine/score";
 import type { GameState } from "../src/engine/types";
 
@@ -44,6 +46,14 @@ function invest(s: GameState): GameState {
   }
   const r = SKIP.includes("research") ? undefined : RESEARCH.find((x) => !researchBlocked(s, x));
   if (r && spare > r.cost) { s = beginResearch(s, r.id); spare -= r.cost; }
+  // Replace the oldest trains with the best design the lab allows.
+  if (!SKIP.includes("designer") && spare > 450 && oldFleetShare(s) > 0.1 && !s.projects.some((p) => p.id.startsWith("order-"))) {
+    const d = suggestDesign(s);
+    const oldest = [...s.fleet].sort((a, b) => a.builtYear - b.builtYear)[0];
+    s = saveDesign(s, d);
+    s = orderFleet(s, d.id, 160, oldest.id);
+    spare -= rateDesign(d).costPerCar * 160;
+  }
   if (spare > 60 && !SKIP.includes("lines")) {
     const worst = [...LINES].sort((a, b) => lineMetrics(s, a.id).otp - lineMetrics(s, b.id).otp)[0];
     for (const w of ["resignal", "renewal", "services", "stations"] as const) {

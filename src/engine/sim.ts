@@ -1,4 +1,5 @@
 // The monthly simulation: budget, network decay, projects, stat drift and what interrupts the player.
+import { designBonus, designEnergySaving } from "./trains";
 import { ELECTIONS, GOVERNMENT_DEFAULTS } from "../content/history";
 import { EVENTS } from "../content/events";
 import { addMonths, formatDate, inWindow, monthIndex, monthsBetween, sameMonth } from "./dates";
@@ -22,6 +23,7 @@ export function otp(s: GameState): number {
   if (s.flags.clearways) v += 4;
   v += 3 * staffFactor(s, "coo");
   v += 1.5 * level(s, "control") + (researched(s, "dwell") ? 2 : 0);
+  if (s.designs) v += designBonus.otp(s);
   return round1(clamp(v, 40, 98));
 }
 
@@ -59,7 +61,7 @@ export interface BudgetLines {
   services: number;
   /** HQ facility running costs. */
   facilities: number;
-  /** Research savings and licence income. */
+  /** Research savings, licence income and energy saved by your own train designs. */
   research: number;
   net: number;
 }
@@ -78,7 +80,7 @@ export function budget(s: GameState): BudgetLines {
   const efficiency = 1.2 * staffFactor(s, "cfo");
   const services = servicesCost(s);
   const facilities = s.facilities ? facilityUpkeep(s) : 0;
-  const research = s.research ? researchMoney(s) : 0;
+  const research = (s.research ? researchMoney(s) : 0) + designEnergySaving(s);
   const net = fares + subsidy - staff - maintenance - zoo - projects + efficiency - services - facilities + research;
   return {
     fares: round1(fares), subsidy, staff: round1(staff), maintenance, zoo,
@@ -102,7 +104,7 @@ export function equilibrium(s: GameState): Record<"signalling" | "track" | "flee
     signalling: clamp(38 + num(s.flags.eq_signalling) + eng + (researched(s, "etcs_integration") ? 6 : 0)),
     track: clamp({ lean: 36, standard: 48, intensive: 60 }[m] + num(s.flags.eq_track) + eng),
     fleet: clamp(56 - 30 * oldFleetShare(s) + { lean: -8, standard: 0, intensive: 7 }[m] + num(s.flags.eq_fleet) +
-      4 * level(s, "depots") + (researched(s, "predictive") ? 5 : 0)),
+      4 * level(s, "depots") + (researched(s, "predictive") ? 5 : 0) + designBonus.fleet(s)),
     crew: clamp({ freeze: 35, steady: 55, expand: 72 }[s.policies.recruitment] + 4 * level(s, "college")),
   };
 }
@@ -116,7 +118,7 @@ export function driftTargets(s: GameState): Record<HeadlineStat, number> {
   // Calibrated so real-world Sydney (on-time ~93%, safety ~70) lands near 70 trust.
   const trust = 20 + (o - 75) * 1.5 + 0.35 * s.stats.safety - (s.policies.fares === "above" ? 5 : 0) +
     (s.policies.fares === "freeze" ? 3 : 0) + 4 * staffFactor(s, "comms") +
-    2 * level(s, "info") - (s.lines ? Math.max(0, averageCrowding(s) - 108) * 0.25 : 0);
+    2 * level(s, "info") + designBonus.trust(s) - (s.lines ? Math.max(0, averageCrowding(s) - 108) * 0.25 : 0);
   const morale = 30 + { freeze: -6, steady: 0, expand: 6 }[s.policies.recruitment] +
     { lean: -4, standard: 0, intensive: 3 }[s.policies.maintenance] -
     (sys.crew < 50 ? (50 - sys.crew) * 0.5 : 0) + (sys.culture - 25) * 0.3 +

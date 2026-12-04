@@ -11,7 +11,8 @@ import { score } from "../engine/score";
 import { rating, ROLE_INFO, ROLES, stars } from "../engine/staff";
 import type { LineWork } from "../engine/lines";
 import type { PeopleAction } from "../engine/people";
-import type { FacilityId, GameDate, GameState, HeadlineStat, Policies, PressTone, Role, SystemStat } from "../engine/types";
+import type { FacilityId, GameDate, GameState, HeadlineStat, Policies, PressTone, Role, SystemStat, TrainDesign } from "../engine/types";
+import { DesignerScreen } from "./Designer";
 import { HQScreen, LinesPanel, StakeholdersScreen } from "./MoreScreens";
 import type { LastResult } from "./App";
 import { InterruptView, ResultView } from "./Cards";
@@ -20,7 +21,7 @@ import { Sparkline } from "./Sparkline";
 import { StaffScreen } from "./StaffView";
 import { exportSave, importSave } from "./storage";
 
-export type ScreenId = "home" | "inbox" | "staff" | "network" | "ops" | "fleet" | "projects" | "hq" | "people" | "finances" | "board";
+export type ScreenId = "home" | "inbox" | "staff" | "network" | "ops" | "fleet" | "designer" | "projects" | "hq" | "people" | "finances" | "board";
 
 const NAV: { id: ScreenId; label: string; icon: string }[] = [
   { id: "home", label: "Home", icon: "⌂" },
@@ -29,6 +30,7 @@ const NAV: { id: ScreenId; label: string; icon: string }[] = [
   { id: "network", label: "Network map", icon: "⇄" },
   { id: "ops", label: "Operations", icon: "⚙" },
   { id: "fleet", label: "Fleet", icon: "▤" },
+  { id: "designer", label: "Train designer", icon: "✎" },
   { id: "projects", label: "Projects", icon: "⚒" },
   { id: "hq", label: "HQ & R&D", icon: "⌬" },
   { id: "people", label: "Stakeholders", icon: "☏" },
@@ -80,6 +82,9 @@ export interface ShellProps {
   onPeople: (a: PeopleAction) => void;
   peopleMessage: string;
   onPress: (tones: PressTone[]) => void;
+  onSaveDesign: (d: TrainDesign) => void;
+  onDeleteDesign: (id: string) => void;
+  onOrderFleet: (id: string, cars: number, replace?: string) => void;
 }
 
 export function Shell(p: ShellProps) {
@@ -161,6 +166,7 @@ export function Shell(p: ShellProps) {
         {p.screen === "hq" && <HQScreen game={s} onBuild={p.onBuild} onResearch={p.onResearch} />}
         {p.screen === "people" && <StakeholdersScreen game={s} onAction={p.onPeople} lastMessage={p.peopleMessage} />}
         {p.screen === "fleet" && <Fleet {...p} />}
+        {p.screen === "designer" && <DesignerScreen game={s} onSave={p.onSaveDesign} onDelete={p.onDeleteDesign} onOrder={p.onOrderFleet} />}
         {p.screen === "projects" && <Projects game={s} />}
         {p.screen === "finances" && <Finances game={s} />}
         {p.screen === "board" && <Board game={s} />}

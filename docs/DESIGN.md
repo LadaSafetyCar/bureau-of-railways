@@ -106,6 +106,17 @@ Six facilities, each with three levels: Network Control Centre (+1.5% on time pe
 
 Research runs one project at a time from the lab: smart driver vigilance, predictive maintenance, regenerative braking, fast-dwell double-deck design, in-house ETCS integration, trackside batteries, a battery-hybrid intercity concept and technology licensing. Higher tiers need a bigger lab and earlier research. An innovative Chief Engineer speeds research up.
 
+## Train designer (Motorsport Manager car design)
+
+Instead of buying an off-the-shelf model, you can design your own train and order a fleet of it.
+
+- **Slots.** Body (single-deck, double-deck, wide-vestibule double-deck, aluminium double-deck), traction, bogies and suspension, doors, interior, safety systems and builder. There is also a cosmetic livery.
+- **Ratings.** Each part moves four ratings around a baseline of 50 (a Tangara): capacity, reliability, comfort and boarding speed. Parts also change the price a car and the delivery time, and some give a one-off Safety gain.
+- **Builders.** Local builders cost more but please the government and the union. The Asian import is cheapest but angers both. A builder outside your existing manufacturer families adds to the zoo fleet penalty.
+- **Unlocks.** Better parts need research in the HQ: smart vigilance and camera doors, condition-monitored bogies, AC regenerative traction, wide vestibules, ETCS onboard and battery-hybrid traction. There are two research projects just for the designer: aluminium bodies and steerable bogies. Each in-house part adds two months and some delay risk.
+- **Ordering.** Choose 40, 80, 160 or 320 cars, and optionally a class to retire one-for-one. Only one fleet order can be in production at a time. An ordered design is frozen; copy it to make a new version.
+- **Effects in service.** Ratings are averaged across the whole fleet by car count, with off-the-shelf classes counting as 50. Capacity eases crowding, reliability raises the fleet condition equilibrium (0.25 per point), comfort raises the Trust target (0.12 per point) and boarding speed adds to on-time running (0.06 per point). Regenerative and hybrid traction save energy every month.
+
 ## The Minister, the union and the press
 
 - **The Minister** and **the rail union's State Secretary** are named characters with a trait, a mood from 0 to 100, and a memory of what you did to them. Repeated grievances refresh the memory instead of filling it. The two never share a surname.
@@ -251,5 +262,5 @@ In summary: real history lands around Solid, Unremarkable; good play reaches Bes
    - Sydney Metro City and Southwest
 3. Tycoon mode: commercial actions, new-line builder, a fixed government attitude.
 4. More tenders with real models over time (Waratah Series 2, Mariyung, Alstom Metropolis, ETCS Level 2).
-5. Train designer: design your own fleet from a body and parts, with better parts unlocked by R&D (requested 4 December 2026).
+5. Train designer follow-ups: let real-history tenders (OSCAR, Waratah) offer "design your own" as an option, and add more parts as later research arrives.
 6. Deeper CEO traits: starting goodwill and specialist unlocks, from the original overview.

@@ -50,6 +50,25 @@ export interface FleetClass {
   /** Average build year, used for ageing. */
   builtYear: number;
   role: string;
+  /** Ratings of a fleet the player designed. Off-the-shelf classes count as 50 across the board. */
+  design?: DesignStats;
+}
+
+export interface DesignStats {
+  capacity: number;
+  reliability: number;
+  comfort: number;
+  dwell: number;
+  safety: number;
+  /** $M a month saved per 100 cars. */
+  energy?: number;
+}
+
+/** A train the player designed in the train designer. Parts are keyed by slot. */
+export interface TrainDesign {
+  id: string;
+  name: string;
+  parts: Record<string, string>;
 }
 
 export interface Project {
@@ -154,6 +173,7 @@ export interface GameState {
   government: Government;
   policies: Policies;
   fleet: FleetClass[];
+  designs: TrainDesign[];
   projects: Project[];
   completedProjects: { id: string; name: string; date: GameDate; legacy: number }[];
   flags: Record<string, number | boolean | string>;

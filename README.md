@@ -2,7 +2,7 @@
 
 An alt-history rail management game. You become CEO of CityRail the morning after the 2003 Waterfall disaster and run Sydney's railway, one month at a time. The game is deterministic and runs entirely in your browser, with no AI and no server.
 
-**Current version:** a playable Realist-mode slice from February 2003 to the March 2007 state election, ending with an interim review. You manage an executive team and the Board, run 12 lines on an animated 2D network map, build HQ facilities and research new technology, and handle the Minister, the rail union and press conferences. See [docs/DESIGN.md](docs/DESIGN.md) for the full design and the roadmap.
+**Current version:** a playable Realist-mode slice from February 2003 to the March 2007 state election, ending with an interim review. You manage an executive team and the Board, run 12 lines on an animated 2D network map, build HQ facilities and research new technology, design your own trains, and handle the Minister, the rail union and press conferences. See [docs/DESIGN.md](docs/DESIGN.md) for the full design and the roadmap.
 
 ## Play it
 

@@ -36,13 +36,15 @@ export interface ResearchDef {
 }
 
 export const RESEARCH: ResearchDef[] = [
-  { id: "vigilance2", name: "Smart driver vigilance", blurb: "A vigilance system that watches for real responses, not a pedal held down.", lab: 1, months: 8, cost: 10, effect: "Safety +3, safety culture +3" },
-  { id: "predictive", name: "Predictive maintenance analytics", blurb: "Sensors and data to fix trains before they fail in service.", lab: 1, months: 12, cost: 18, effect: "Fleet condition settles 5 points higher" },
-  { id: "regen", name: "Regenerative braking retrofit", blurb: "Feed braking energy back into the 1500 V DC overhead.", lab: 1, months: 12, cost: 20, effect: "Saves $1.5M a month in energy" },
-  { id: "dwell", name: "Fast-dwell double-deck design", blurb: "Wider doors and vestibules so double-deckers stop for less time.", lab: 2, requires: ["predictive"], months: 16, cost: 30, effect: "On-time running +2%, crowding relief on every line" },
-  { id: "etcs_integration", name: "In-house ETCS integration", blurb: "Your own team that can fit and maintain train protection across a mixed fleet.", lab: 2, requires: ["vigilance2"], months: 18, cost: 35, effect: "Signalling settles 6 points higher; train protection projects 15% cheaper" },
+  { id: "vigilance2", name: "Smart driver vigilance", blurb: "A vigilance system that watches for real responses, not a pedal held down.", lab: 1, months: 8, cost: 10, effect: "Safety +3, safety culture +3; unlocks smart vigilance and camera doors in the train designer" },
+  { id: "predictive", name: "Predictive maintenance analytics", blurb: "Sensors and data to fix trains before they fail in service.", lab: 1, months: 12, cost: 18, effect: "Fleet condition settles 5 points higher; unlocks condition-monitored bogies" },
+  { id: "regen", name: "Regenerative braking retrofit", blurb: "Feed braking energy back into the 1500 V DC overhead.", lab: 1, months: 12, cost: 20, effect: "Saves $1.5M a month in energy; unlocks AC regenerative traction" },
+  { id: "alu_body", name: "Lightweight aluminium bodies", blurb: "Welded aluminium car bodies for your own train designs.", lab: 1, months: 10, cost: 12, effect: "Unlocks the aluminium double-deck body in the train designer" },
+  { id: "dwell", name: "Fast-dwell double-deck design", blurb: "Wider doors and vestibules so double-deckers stop for less time.", lab: 2, requires: ["predictive"], months: 16, cost: 30, effect: "On-time running +2%, crowding relief on every line; unlocks the wide-vestibule body" },
+  { id: "etcs_integration", name: "In-house ETCS integration", blurb: "Your own team that can fit and maintain train protection across a mixed fleet.", lab: 2, requires: ["vigilance2"], months: 18, cost: 35, effect: "Signalling settles 6 points higher; train protection projects 15% cheaper; unlocks ETCS onboard" },
+  { id: "steerable_bogies", name: "Steerable bogies", blurb: "Wheelsets that turn into curves, for Sydney's tight inner-city alignments.", lab: 2, requires: ["predictive"], months: 14, cost: 25, effect: "Unlocks steerable bogies in the train designer" },
   { id: "bess", name: "Trackside battery storage", blurb: "Battery banks that store braking energy and support weak power sections.", lab: 2, requires: ["regen"], months: 18, cost: 40, effect: "Saves another $2M a month; track +3" },
-  { id: "hybrid", name: "Battery-hybrid intercity concept", blurb: "A train that runs under the wires and on batteries beyond them.", lab: 3, requires: ["bess", "dwell"], months: 24, cost: 60, effect: "Legacy +2, trust +4, fleet condition +4" },
+  { id: "hybrid", name: "Battery-hybrid intercity concept", blurb: "A train that runs under the wires and on batteries beyond them.", lab: 3, requires: ["bess", "dwell"], months: 24, cost: 60, effect: "Legacy +2, trust +4, fleet condition +4; unlocks battery-hybrid traction" },
   { id: "export", name: "Licensing your technology", blurb: "Sell what you have built to other railways.", lab: 3, requires: ["etcs_integration", "bess"], months: 12, cost: 15, effect: "Earns $3M a month; Government Confidence +4" },
 ];
 
