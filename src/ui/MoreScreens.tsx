@@ -236,7 +236,7 @@ export function StakeholdersScreen({ game: s, onAction, lastMessage }: {
 function ElectionPanel({ game: s }: { game: GameState }) {
   const el = nextElection(s);
   const party = s.government.party;
-  const years = Math.max(0, Math.floor(yearsInOffice(s)));
+  const years = Math.max(0, Math.round(yearsInOffice(s)));
   const f = el ? forecast(s, el) : undefined;
   return (
     <div className="panel span-all">
