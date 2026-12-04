@@ -1,0 +1,245 @@
+// Core data types for the CityRail simulation.
+// Everything in GameState is plain JSON so a save file is just JSON.stringify(state).
+
+export type Mode = "realist" | "tycoon";
+
+/** The four headline stats shown to the player as exact numbers (0-100). */
+export type HeadlineStat = "safety" | "trust" | "morale" | "govt";
+
+/** Hidden network systems (0-100). The player only sees them as bands. */
+export type SystemStat = "signalling" | "track" | "fleet" | "crew" | "culture";
+
+export type AnyStat = HeadlineStat | SystemStat;
+
+export const HEADLINE_STATS: HeadlineStat[] = ["safety", "trust", "morale", "govt"];
+export const SYSTEM_STATS: SystemStat[] = ["signalling", "track", "fleet", "crew", "culture"];
+
+/** A year-month pair. month is 1-12. */
+export interface GameDate {
+  year: number;
+  month: number;
+}
+
+export type Party = "Labor" | "Coalition";
+
+export interface Government {
+  party: Party;
+  /** How much the government of the day backs rail spending, 0-100. */
+  railAttitude: number;
+}
+
+export type MaintenancePolicy = "lean" | "standard" | "intensive";
+export type RecruitmentPolicy = "freeze" | "steady" | "expand";
+export type FarePolicy = "freeze" | "cpi" | "above";
+
+/** Standing decisions the player sets between events, like tactics in a football manager. */
+export interface Policies {
+  maintenance: MaintenancePolicy;
+  recruitment: RecruitmentPolicy;
+  fares: FarePolicy;
+}
+
+export interface FleetClass {
+  id: string;
+  name: string;
+  /** Manufacturer family, used for the "zoo fleet" penalty. */
+  family: string;
+  cars: number;
+  /** Average build year, used for ageing. */
+  builtYear: number;
+  role: string;
+}
+
+export interface Project {
+  id: string;
+  name: string;
+  tags: string[];
+  monthsTotal: number;
+  monthsLeft: number;
+  /** $M per month while running. */
+  monthlyCost: number;
+  /** Chance per month (0-1) that the project slips by a month. */
+  delayRisk: number;
+  delays: number;
+  startedOn: GameDate;
+  onComplete: Effects;
+  /** Major projects count toward the end-of-game legacy bonus. */
+  legacy?: number;
+}
+
+export interface NewsItem {
+  date: GameDate;
+  text: string;
+  tone: "good" | "bad" | "neutral";
+}
+
+export interface Snapshot {
+  date: GameDate;
+  safety: number;
+  trust: number;
+  morale: number;
+  govt: number;
+  cash: number;
+  otp: number;
+}
+
+/** Something that stops the fast-forward and needs the player. */
+export type Interrupt =
+  | { kind: "event"; eventId: string }
+  | { kind: "audit"; year: number }
+  | { kind: "election"; year: number; winner: Party; changed: boolean }
+  | { kind: "ending" };
+
+export interface Ceo {
+  name: string;
+  background: string;
+  character: string;
+}
+
+export interface GameState {
+  version: 1;
+  seed: number;
+  rng: number;
+  mode: Mode;
+  ceo: Ceo;
+  date: GameDate;
+  /** Final month of play (inclusive). */
+  endDate: GameDate;
+  stats: Record<HeadlineStat, number>;
+  systems: Record<SystemStat, number>;
+  /** Cash reserve in $M. */
+  cash: number;
+  government: Government;
+  policies: Policies;
+  fleet: FleetClass[];
+  projects: Project[];
+  completedProjects: { id: string; name: string; date: GameDate; legacy: number }[];
+  flags: Record<string, number | boolean | string>;
+  /** eventId -> list of dates it fired. */
+  fired: Record<string, GameDate[]>;
+  /** Events scheduled by earlier choices: eventId -> date. */
+  followUps: { eventId: string; date: GameDate }[];
+  queue: Interrupt[];
+  news: NewsItem[];
+  history: Snapshot[];
+  /** Last fiscal year summary figures, used by the January audit. */
+  yearStart: Snapshot;
+  over: boolean;
+}
+
+/**
+ * A change to the game. Numbers are deltas.
+ * Positive changes to headline stats get harder as the stat climbs.
+ */
+export interface Effects {
+  safety?: number;
+  trust?: number;
+  morale?: number;
+  govt?: number;
+  signalling?: number;
+  track?: number;
+  fleet?: number;
+  crew?: number;
+  culture?: number;
+  /** $M, negative is spending. */
+  cash?: number;
+  railAttitude?: number;
+  flags?: Record<string, number | boolean | string>;
+  addFleet?: FleetClass[];
+  retireFleet?: { id: string; cars: number }[];
+  news?: { text: string; tone: NewsItem["tone"] };
+}
+
+export interface ProjectSpec {
+  id: string;
+  name: string;
+  tags?: string[];
+  months: number;
+  /** Total cost in $M, spread evenly across the months. */
+  totalCost: number;
+  delayRisk?: number;
+  onComplete: Effects;
+  legacy?: number;
+}
+
+export interface Choice {
+  label: string;
+  /** Short line shown under the label, e.g. the trade-off. */
+  detail?: string;
+  /** Tags let traits modify outcomes, e.g. "transparency", "negotiation", "import". */
+  tags?: string[];
+  /** Upfront effects. */
+  effects?: Effects;
+  /** Start a multi-month project. */
+  project?: ProjectSpec;
+  /** Schedule another event N months later. */
+  followUp?: { eventId: string; inMonths: number };
+  /** Choice only offered if this returns true. */
+  available?: (s: GameState) => boolean;
+  /** Shown instead of hiding when unavailable. */
+  lockedReason?: string;
+  /** Text shown after choosing. */
+  outcome?: string;
+}
+
+export type EventCategory =
+  | "crisis"
+  | "politics"
+  | "industrial"
+  | "operations"
+  | "safety"
+  | "tender"
+  | "finance"
+  | "media"
+  | "history";
+
+export interface Bid {
+  model: string;
+  maker: string;
+  pros: string[];
+  cons: string[];
+}
+
+export interface GameEvent {
+  id: string;
+  title: string;
+  category: EventCategory;
+  modes?: Mode[];
+  /** Only appears when queued by the game or a follow-up, never from the random pool. */
+  manual?: boolean;
+  /** Fires in this exact month (if conditions hold). */
+  date?: GameDate;
+  /** For pool events: earliest and latest dates it can appear. */
+  window?: { from: GameDate; to: GameDate };
+  /** Pool events only fire if this returns true. */
+  condition?: (s: GameState) => boolean;
+  /** Relative chance among pool events. */
+  weight?: number;
+  /** Can it fire more than once? Default false. */
+  repeatable?: boolean;
+  /** Minimum months between repeats. */
+  cooldown?: number;
+  /** Severity band for random incidents. */
+  incident?: "minor" | "serious";
+  body: string | ((s: GameState) => string);
+  /** Optional tender bids table, shown above the choices. */
+  bids?: Bid[];
+  engineeringNote?: string;
+  choices: Choice[];
+}
+
+export interface Trait {
+  id: string;
+  name: string;
+  kind: "background" | "character";
+  blurb: string;
+  start: Effects;
+  /** Multipliers on positive gains for a stat. */
+  gainMultiplier?: Partial<Record<AnyStat, number>>;
+  /** Multipliers on cash costs for choices or projects carrying a tag. */
+  costMultiplier?: Record<string, number>;
+  /** Multipliers on positive effects for choices carrying a tag. */
+  tagBonus?: Record<string, number>;
+  /** Multiplier on all negative headline-stat shocks (e.g. 0.8 = 20% softer). */
+  shockMultiplier?: number;
+}

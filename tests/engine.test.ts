@@ -1,0 +1,121 @@
+import { describe, expect, it } from "vitest";
+import { acknowledge, advance, choose, deserialize, newGame, serialize } from "../src/engine/game";
+import { applyEffects, headlineGainFactor } from "../src/engine/effects";
+import { EVENTS } from "../src/content/events";
+import { BACKGROUNDS, CHARACTERS } from "../src/content/traits";
+import { score, tierFor } from "../src/engine/score";
+import { play } from "../scripts/simulate";
+
+const fresh = (seed = 1) => newGame({ ceoName: "Test", background: "engineer", character: "straight", mode: "realist", seed });
+
+describe("new game", () => {
+  it("starts the morning after Waterfall with the design's stats plus trait adjustments", () => {
+    const s = newGame({ ceoName: "T", background: "staffer", character: "steady", mode: "realist", seed: 1 });
+    expect(s.date).toEqual({ year: 2003, month: 2 });
+    expect(s.stats).toEqual({ safety: 28, trust: 33, morale: 28, govt: 55 });
+    expect(s.queue[0]).toEqual({ kind: "event", eventId: "day_one" });
+  });
+
+  it("accepts every background and character combination", () => {
+    for (const b of BACKGROUNDS) for (const c of CHARACTERS) {
+      expect(() => newGame({ ceoName: "T", background: b.id, character: c.id, mode: "realist", seed: 3 })).not.toThrow();
+    }
+  });
+});
+
+describe("determinism", () => {
+  it("same seed and same choices give identical games", () => {
+    const a = play(42, () => 0);
+    const b = play(42, () => 0);
+    expect(serialize(a)).toEqual(serialize(b));
+  });
+
+  it("different seeds diverge", () => {
+    expect(serialize(play(1, () => 0))).not.toEqual(serialize(play(2, () => 0)));
+  });
+
+  it("functions never mutate their input", () => {
+    const s = fresh();
+    const before = serialize(s);
+    choose(s, 0);
+    expect(serialize(s)).toEqual(before);
+  });
+});
+
+describe("effects", () => {
+  it("gains get harder as a stat climbs", () => {
+    expect(headlineGainFactor(28)).toBeGreaterThan(headlineGainFactor(60));
+    expect(headlineGainFactor(60)).toBeGreaterThan(headlineGainFactor(90));
+    const s = fresh();
+    s.stats.trust = 90;
+    applyEffects(s, { trust: 10 });
+    expect(s.stats.trust).toBeLessThan(93);
+  });
+
+  it("clamps stats to 0-100", () => {
+    const s = fresh();
+    applyEffects(s, { safety: -500, morale: 500 });
+    expect(s.stats.safety).toBe(0);
+    expect(s.stats.morale).toBeLessThanOrEqual(100);
+  });
+});
+
+describe("game flow", () => {
+  it("fast-forwards until something needs the player", () => {
+    let s = choose(fresh(), 0).state;
+    expect(s.queue.length).toBe(0);
+    s = advance(s);
+    expect(s.queue.length).toBeGreaterThan(0);
+  });
+
+  it("plays to the end of the slice with an ending and a score", () => {
+    for (let seed = 1; seed <= 15; seed++) {
+      const s = play(seed, (_s, n) => seed % n);
+      expect(s.over).toBe(true);
+      expect(s.date).toEqual({ year: 2007, month: 3 });
+      expect(score(s).total).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  it("runs a January audit every year", () => {
+    const s = play(5, () => 0);
+    const audits = s.history.filter((h) => h.date.month === 1).length;
+    expect(audits).toBe(4);
+  });
+
+  it("save files round-trip", () => {
+    const s = play(9, () => 1);
+    expect(serialize(deserialize(serialize(s)))).toEqual(serialize(s));
+    expect(() => deserialize("{}")).toThrow();
+  });
+
+  it("acknowledge refuses to skip an event", () => {
+    expect(() => acknowledge(fresh())).toThrow();
+  });
+});
+
+describe("content", () => {
+  const ids = new Set(EVENTS.map((e) => e.id));
+  it("has unique event ids", () => expect(ids.size).toBe(EVENTS.length));
+  it("every follow-up points at a real event", () => {
+    for (const e of EVENTS) for (const c of e.choices) {
+      if (c.followUp) expect(ids.has(c.followUp.eventId), `${e.id} -> ${c.followUp.eventId}`).toBe(true);
+    }
+  });
+  it("every event has at least one choice", () => {
+    for (const e of EVENTS) expect(e.choices.length, e.id).toBeGreaterThan(0);
+  });
+});
+
+describe("scoring", () => {
+  it("maps totals to the design's tiers", () => {
+    expect(tierFor(95).name).toBe("World Class");
+    expect(tierFor(80).name).toBe("Best in Australia");
+    expect(tierFor(65).name).toBe("Solid, Unremarkable");
+    expect(tierFor(45).name).toBe("Managed Decline");
+    expect(tierFor(10).name).toBe("Cautionary Tale");
+  });
+  it("the starting position is a Cautionary Tale", () => {
+    expect(score(fresh()).tier.name).toBe("Cautionary Tale");
+  });
+});
