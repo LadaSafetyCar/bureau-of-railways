@@ -6,7 +6,8 @@ import { clamp, round1, applyEffects } from "./effects";
 import { averageCrowding } from "./lines";
 import { chance, nextRandom } from "./rng";
 import { otp } from "./sim";
-import { mail, staffFactor } from "./staff";
+import { staffFactor } from "./staff";
+import { startDispute } from "./negotiation";
 import type { Choice, GameEvent, GameState, Party, Personality, PressQuestion, PressTone } from "./types";
 
 const FIRST = ["Carl", "Joanne", "Michael", "Linda", "Eric", "Gladys", "John", "Penny", "Andrew", "Kristina", "David", "Jodi", "Barry", "Rhoda", "Frank"];
@@ -94,11 +95,7 @@ export function peopleTick(s: GameState) {
   s.union.mood = round1(clamp(s.union.mood + (uTarget - s.union.mood) * 0.03));
   // A furious union walks out.
   const militancy = s.union.trait === "Militant" ? 1.5 : s.union.trait === "Pragmatic" ? 0.6 : 1;
-  if (s.union.mood < 25 && chance(s, 0.05 * militancy) && !s.queue.some((q) => q.kind === "event" && q.eventId === "strike")) {
-    s.queue.push({ kind: "event", eventId: "strike" });
-    s.railShocks?.unshift({ date: { ...s.date }, swing: -0.8, text: "Rail strike" });
-    mail(s, `${s.union.name}, ${s.union.title}`, "Notice of industrial action", "Our members have voted. You were warned.", "bad");
-  }
+  if (s.union.mood < 25 && chance(s, 0.05 * militancy) && s.negotiation?.status !== "action") startDispute(s);
 }
 
 // ---------- Quarterly actions ----------

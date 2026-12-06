@@ -13,6 +13,13 @@ import { peopleTick, pressConference } from "./people";
 import { annualSalaries, checkContracts, developStaff, mail, senderFor, staffFactor } from "./staff";
 import type { GameEvent, GameState, HeadlineStat, Snapshot } from "./types";
 import { SYSTEM_STATS } from "./types";
+import {
+  coverage, crewEquilibrium, crewWageDelta, fareFactor, fleetFromPlan, otpFromTimetable, planSpend, signallingFromPlan, trackFromPlan,
+  trustFromPlan, workforceTick,
+} from "./plan";
+import { negotiationTick, openScheduledTalks } from "./negotiation";
+import { delegate, isDelegated } from "./delegation";
+import { MEMOS } from "../content/memos";
 
 // ---------- Derived figures ----------
 
@@ -20,7 +27,7 @@ import { SYSTEM_STATS } from "./types";
 export function otp(s: GameState): number {
   const sys = s.systems;
   let v = 70 + 0.25 * (sys.signalling - 50) + 0.2 * (sys.track - 50) + 0.25 * (sys.fleet - 50) + 0.3 * (sys.crew - 50);
-  if (s.flags.reliabilityTimetable) v += 6;
+  v += otpFromTimetable(s.plan, sys.signalling);
   if (s.flags.clearways) v += 4;
   v += 3 * staffFactor(s, "coo");
   v += 1.5 * level(s, "control") + (researched(s, "dwell") ? 2 : 0);
@@ -54,6 +61,8 @@ export interface BudgetLines {
   subsidy: number;
   staff: number;
   maintenance: number;
+  /** Safety programme and customer service. */
+  programmes: number;
   zoo: number;
   projects: number;
   /** CFO's savings (negative if the CFO is weak or the post is vacant). */
@@ -69,22 +78,21 @@ export interface BudgetLines {
 
 /** Monthly operating budget, $M. */
 export function budget(s: GameState): BudgetLines {
-  const fareFactor = { freeze: 0.94, cpi: 1, above: 1.08 }[s.policies.fares];
-  const fares = 30 * (otp(s) / 75) * fareFactor * (0.9 + s.stats.trust / 500) * (s.lines ? ridership(s) : 1);
+  const fares = 30 * (otp(s) / 75) * fareFactor(s.plan) * (0.9 + s.stats.trust / 500) * (s.lines ? ridership(s) : 1);
   const subsidy = 118 + (typeof s.flags.subsidyBoost === "number" ? s.flags.subsidyBoost : 0);
-  const overtime = s.systems.crew < 50 ? (50 - s.systems.crew) * 0.3 : 0;
-  const staff = 95 + { freeze: -1.5, steady: 0, expand: 3 }[s.policies.recruitment] + overtime +
+  const staff = 90 + crewWageDelta(s) +
     (typeof s.flags.wageDeal === "number" ? s.flags.wageDeal : 0) + annualSalaries(s) / 12000;
-  const maintenance = 45 + { lean: -5, standard: 0, intensive: 6 }[s.policies.maintenance] - (s.flags.outsourced ? 4 : 0);
+  const maintenance = planSpend(s.plan).maintenance - (s.flags.outsourced ? 4 : 0);
+  const programmes = planSpend(s.plan).programmes;
   const zoo = zooPenalty(s);
   const projects = s.projects.reduce((n, p) => n + p.monthlyCost, 0);
   const efficiency = 1.2 * staffFactor(s, "cfo");
   const services = servicesCost(s);
   const facilities = s.facilities ? facilityUpkeep(s) : 0;
   const research = (s.research ? researchMoney(s) : 0) + designEnergySaving(s);
-  const net = fares + subsidy - staff - maintenance - zoo - projects + efficiency - services - facilities + research;
+  const net = fares + subsidy - staff - maintenance - programmes - zoo - projects + efficiency - services - facilities + research;
   return {
-    fares: round1(fares), subsidy, staff: round1(staff), maintenance, zoo,
+    fares: round1(fares), subsidy, staff: round1(staff), maintenance, programmes, zoo,
     projects: round1(projects), efficiency: round1(efficiency), services: round1(services),
     facilities, research, net: round1(net),
   };
@@ -99,14 +107,14 @@ const num = (v: unknown) => (typeof v === "number" ? v : 0);
 
 /** Where each hidden system settles if left alone: policy plus permanent assets. */
 export function equilibrium(s: GameState): Record<"signalling" | "track" | "fleet" | "crew", number> {
-  const m = s.policies.maintenance;
+  const p = s.plan;
   const eng = 4 * staffFactor(s, "engineer");
   return {
-    signalling: clamp(38 + num(s.flags.eq_signalling) + eng + (researched(s, "etcs_integration") ? 6 : 0)),
-    track: clamp({ lean: 36, standard: 48, intensive: 60 }[m] + num(s.flags.eq_track) + eng - (s.flags.outsourced ? 3 : 0)),
-    fleet: clamp(56 - 30 * oldFleetShare(s) + { lean: -8, standard: 0, intensive: 7 }[m] + num(s.flags.eq_fleet) +
+    signalling: clamp(38 + signallingFromPlan(p) + num(s.flags.eq_signalling) + eng + (researched(s, "etcs_integration") ? 6 : 0)),
+    track: clamp(48 + trackFromPlan(p) + num(s.flags.eq_track) + eng - (s.flags.outsourced ? 3 : 0)),
+    fleet: clamp(56 - 30 * oldFleetShare(s) + fleetFromPlan(p, oldFleetShare(s)) + num(s.flags.eq_fleet) +
       4 * level(s, "depots") + (researched(s, "predictive") ? 5 : 0) + designBonus.fleet(s)),
-    crew: clamp({ freeze: 35, steady: 55, expand: 72 }[s.policies.recruitment] + 4 * level(s, "college")),
+    crew: crewEquilibrium(s),
   };
 }
 
@@ -115,13 +123,14 @@ export function driftTargets(s: GameState): Record<HeadlineStat, number> {
   const sys = s.systems;
   const o = otp(s);
   const safety = 0.35 * sys.culture + 0.25 * sys.signalling + 0.2 * sys.track + 0.2 * sys.fleet +
-    5 * staffFactor(s, "safety");
+    5 * staffFactor(s, "safety") - (s.workforce.fatigue - 50) * 0.06 +
+    1.2 * (Math.sqrt(s.plan.safetyBudget) - Math.sqrt(2)) + 0.4 * (s.plan.training - 4);
   // Calibrated so real-world Sydney (on-time ~93%, safety ~70) lands near 70 trust.
-  const trust = 20 + (o - 75) * 1.5 + 0.35 * s.stats.safety - (s.policies.fares === "above" ? 5 : 0) +
-    (s.policies.fares === "freeze" ? 3 : 0) + 4 * staffFactor(s, "comms") +
+  const trust = 20 + (o - 75) * 1.5 + 0.35 * s.stats.safety + trustFromPlan(s.plan) +
+    (s.negotiation?.status === "action" ? -6 : 0) + 4 * staffFactor(s, "comms") +
     2 * level(s, "info") + designBonus.trust(s) - (s.lines ? Math.max(0, averageCrowding(s) - 108) * 0.25 : 0);
-  const morale = 30 + { freeze: -6, steady: 0, expand: 6 }[s.policies.recruitment] +
-    { lean: -4, standard: 0, intensive: 3 }[s.policies.maintenance] -
+  const morale = 30 - (s.workforce.fatigue - 50) * 0.3 + 0.25 * fleetFromPlan(s.plan, oldFleetShare(s)) +
+    0.5 * (s.plan.training - 4) + clamp((coverage(s) - 1.045) * 40, -6, 4) -
     (sys.crew < 50 ? (50 - sys.crew) * 0.5 : 0) + (sys.culture - 25) * 0.3 +
     Math.max(0, o - 85) * 0.8 + num(s.flags.moraleBase) + 5 * staffFactor(s, "ir") +
     level(s, "college") + (s.union ? (s.union.mood - 50) * 0.08 : 0);
@@ -202,7 +211,9 @@ export function tickMonth(s: GameState): void {
   if (sys.culture < 90) sys.culture = clamp(sys.culture + 0.06 * level(s, "academy"));
   lineWear(s);
   researchTick(s);
+  workforceTick(s);
   peopleTick(s);
+  negotiationTick(s);
   politicsTick(s);
   for (const k of SYSTEM_STATS) sys[k] = round1(sys[k]);
 
@@ -269,6 +280,17 @@ function queueInterrupts(s: GameState) {
     for (const el of ELECTIONS) if (sameMonth(el.date, s.date)) runElection(s, el);
   }
 
+  for (const m of MEMOS) {
+    if (!sameMonth(m.date, s.date) || (m.modes && !m.modes.includes(s.mode))) continue;
+    mail(s, senderFor(s, m.role), m.subject, typeof m.body === "function" ? m.body(s) : m.body, m.tone ?? "neutral");
+  }
+  openScheduledTalks(s);
+
+  // Routine events go to whoever you delegated them to; only key moments reach your desk.
+  const raise = (e: GameEvent) => {
+    if (isDelegated(s, e)) delegate(s, e);
+    else s.queue.push({ kind: "event", eventId: e.id });
+  };
   let events = 0;
   for (const e of scheduledEvents(s)) {
     s.queue.push({ kind: "event", eventId: e.id });
@@ -277,19 +299,20 @@ function queueInterrupts(s: GameState) {
   const due = s.followUps.filter((f) => monthIndex(f.date) <= monthIndex(s.date));
   s.followUps = s.followUps.filter((f) => monthIndex(f.date) > monthIndex(s.date));
   for (const f of due) {
-    s.queue.push({ kind: "event", eventId: f.eventId });
+    raise(eventById(f.eventId));
     events++;
   }
 
   if (events < 2) {
     // Random incidents: the lower Safety, the more likely; the lower on-time running, the more meltdowns.
-    const serious = Math.pow((100 - s.stats.safety) / 100, 2) * 0.05 * (1 - 0.4 * staffFactor(s, "safety"));
+    const serious = Math.pow((100 - s.stats.safety) / 100, 2) * 0.05 * (1 - 0.4 * staffFactor(s, "safety")) *
+      (0.7 + s.workforce.fatigue / 170);
     const minor = ((100 - otp(s)) / 100) * 0.45;
     let picked: GameEvent | undefined;
     if (chance(s, serious)) picked = pickWeighted(s, eligiblePoolEvents(s, "serious"), (e) => e.weight ?? 1);
     if (!picked && events === 0 && chance(s, minor)) picked = pickWeighted(s, eligiblePoolEvents(s, "minor"), (e) => e.weight ?? 1);
     if (!picked && events === 0 && chance(s, 0.4)) picked = pickWeighted(s, eligiblePoolEvents(s), (e) => e.weight ?? 1);
-    if (picked) s.queue.push({ kind: "event", eventId: picked.id });
+    if (picked) raise(picked);
     if (picked?.incident === "serious") {
       pressConference(s, "incident");
       recordRailShock(s, -1.5, picked.title);

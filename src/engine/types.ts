@@ -34,11 +34,84 @@ export type MaintenancePolicy = "lean" | "standard" | "intensive";
 export type RecruitmentPolicy = "freeze" | "steady" | "expand";
 export type FarePolicy = "freeze" | "cpi" | "above";
 
-/** Standing decisions the player sets between events, like tactics in a football manager. */
+/** Old three-way policies, kept only so pre-v0.6 saves can be migrated to an OpsPlan. */
 export interface Policies {
   maintenance: MaintenancePolicy;
   recruitment: RecruitmentPolicy;
   fares: FarePolicy;
+}
+
+/**
+ * The monthly operating plan: the dials the player manages, like tactics in Football Manager
+ * or a car setup in Motorsport Manager. Outcomes come from these settings, not from picking an option.
+ */
+export interface OpsPlan {
+  /** Timetable: peak services as % of the 2003 timetable (85-115). */
+  serviceLevel: number;
+  /** Timetable: recovery time built into running times, % (0-8). */
+  recovery: number;
+  /** Maintenance: track and signals budget, $M a month. */
+  infraBudget: number;
+  /** Maintenance: fleet budget, $M a month. */
+  fleetBudget: number;
+  /** Maintenance: weekend trackwork closures booked per month across the network (0-6). */
+  possessions: number;
+  /** Workforce: trainee drivers and guards taken on each month. */
+  intake: number;
+  /** Workforce: overtime cap, hours per crew member per week. */
+  overtimeCap: number;
+  /** Workforce: training days per crew member per year. */
+  training: number;
+  /** Budget: safety programme, $M a month. */
+  safetyBudget: number;
+  /** Budget: cleaning, station staff and passenger information, $M a month. */
+  customerBudget: number;
+  /** Budget: fares change versus inflation, % (-5 to +10). */
+  fareChange: number;
+}
+
+export interface Workforce {
+  /** Qualified drivers and guards. */
+  crews: number;
+  /** Trainees in the pipeline and the month index they qualify. */
+  pipeline: { ready: number; n: number }[];
+  /** 0-100, driven by overtime against how short-staffed rosters are. */
+  fatigue: number;
+}
+
+/** Areas an executive can run for you under standing orders. */
+export type Remit = "operations" | "media" | "industrial" | "finance" | "politics" | "safety";
+export type Stance = "safety" | "service" | "cost" | "reputation" | "workforce";
+
+export interface Delegation {
+  personal: boolean;
+  stance: Stance;
+}
+
+export interface Offer {
+  /** Annual pay rise, %. */
+  wage: number;
+  /** Rostering flexibility asked of crews: 0 none, 1 some, 2 full. */
+  flexibility: number;
+  /** Hard limits on hours (caps overtime at 10 h a week for the deal). */
+  fatigueLimits: boolean;
+  /** Length of the deal in years. */
+  years: number;
+}
+
+/** A pay negotiation at the bargaining table. */
+export interface Negotiation {
+  title: string;
+  /** What the union is asking for. */
+  claim: Offer;
+  opened: GameDate;
+  deadline: GameDate;
+  /** Offers made this month index (one offer a month). */
+  lastOfferMonth?: number;
+  offers: number;
+  status: "open" | "action";
+  /** Months of industrial action so far. */
+  actionMonths: number;
 }
 
 export interface FleetClass {
@@ -173,7 +246,14 @@ export interface GameState {
   /** Cash reserve in $M. */
   cash: number;
   government: Government;
-  policies: Policies;
+  /** @deprecated pre-v0.6 saves only; use plan. */
+  policies?: Policies;
+  plan: OpsPlan;
+  workforce: Workforce;
+  delegation: Record<Remit, Delegation>;
+  negotiation?: Negotiation;
+  /** Settled enterprise agreements, newest first. */
+  deals: { date: GameDate; offer: Offer; untilYear: number }[];
   fleet: FleetClass[];
   designs: TrainDesign[];
   /** Rail news that moves votes and fades over 18 months. */

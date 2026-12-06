@@ -110,7 +110,7 @@ export function runElection(s: GameState, el: ElectionDef) {
 /** Monthly: party policy effects that run in the background. */
 export function politicsTick(s: GameState) {
   const p = PARTY_PROFILES[s.government.party];
-  if (s.policies.fares === "above" && p.fareRiseAnnoyance) adjustMinister(s, p.fareRiseAnnoyance);
+  if (s.plan.fareChange > 3 && p.fareRiseAnnoyance) adjustMinister(s, p.fareRiseAnnoyance);
 }
 
 export function unionClimate(s: GameState): number {

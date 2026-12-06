@@ -76,3 +76,18 @@ Full-run bot elections, as a sequence for 2003, 2007, 2011, 2015, 2019 and 2023 
 - Best bot: won 2007 in 10 of 12 games. The other 2 are the baseline upset rate (Labor about 52% before rail).
 
 The slice scores barely moved (best 58, principled 49, random 40, cynical 31).
+
+## Management systems (v0.6)
+
+Replacing most A/B/C cards with dials and delegation. Slice scores (`npm run sim`):
+
+| Bot | Before | After |
+| --- | --- | --- |
+| Best (look-ahead on cards, heuristic plan, bargains for a 70% deal) | 58 | 53 (49-57) |
+| Principled (first option, default plan, offers the union's claim) | 49 | 45 |
+| Random | 40 | 39 |
+| Cynical (last option, holds wages at 3% until a strike drags on) | 31 | 34, sacked in about 24 of 40 |
+
+Cards per slice fell from about 30 to about 16; about 15 routine events are now handled by executives. Measured with `SIM_PERSONAL=1`, delegating everything costs the best bot about 1.5 points against handling every routine card itself with look-ahead.
+
+**Open (guess):** the best bot is a fixed heuristic and ends the slice with $550M+ unspent, so a human using the forecasts should beat it. If playtesting shows the slice is now too hard, the cheapest lever is the recovery-time curve in `otpFromTimetable` (on-time running is the score's steepest term above 80%).

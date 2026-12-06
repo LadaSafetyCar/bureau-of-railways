@@ -39,8 +39,9 @@ function StaffCard({ st, children, candidate }: { st: Staff; children?: React.Re
   );
 }
 
-export function StaffScreen({ game, onSearch, onHire, onSack }: {
+export function StaffScreen({ game, onSearch, onHire, onSack, delegation }: {
   game: GameState;
+  delegation?: React.ReactNode;
   onSearch: (r: Role) => void;
   onHire: (r: Role, id: string) => void;
   onSack: (r: Role) => void;
@@ -50,6 +51,7 @@ export function StaffScreen({ game, onSearch, onHire, onSack }: {
   const shortlist = game.candidates[selected];
   return (
     <div className="screen staff-screen">
+      <div className="col">
       <div className="panel">
         <h2>Executive team</h2>
         <table className="table clickable">
@@ -72,6 +74,8 @@ export function StaffScreen({ game, onSearch, onHire, onSack }: {
         <p className="muted small">
           Your reputation ({Math.round(reputation(game))}) decides how good the candidates are. A failing railway attracts weaker applicants.
         </p>
+      </div>
+      {delegation}
       </div>
 
       <div className="panel">
