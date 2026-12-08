@@ -166,36 +166,6 @@ export const HISTORY_EVENTS: GameEvent[] = [
     ],
   },
   {
-    id: "driver_shortage",
-    date: d(2003, 7),
-    title: "Not Enough Drivers",
-    category: "industrial",
-    body:
-      "Forty services cancelled this week, and the numbers are getting worse. Years of under-recruiting have caught up: " +
-      "rosters only work because drivers are on constant overtime, and the union is warning about fatigue.",
-    choices: [
-      {
-        label: "Crash training program",
-        detail: "Crews rise steadily over a year.",
-        effects: { morale: 2 },
-        project: {
-          id: "driver_training", name: "Driver training surge", tags: ["industrial"],
-          months: 12, totalCost: 36, delayRisk: 0.04,
-          onComplete: { crew: 15, morale: 4, trust: 2 },
-        },
-      },
-      {
-        label: "Pay more overtime and hope",
-        effects: { morale: -5, crew: 3, cash: -10 },
-      },
-      {
-        label: "Cut the timetable to match the crews you have",
-        detail: "Fewer trains, fewer surprises.",
-        effects: { trust: -6, crew: 8, govt: -2, flags: { cutTimetable: true } },
-      },
-    ],
-  },
-  {
     id: "oscar_tender",
     date: d(2003, 9),
     title: "Tender: Outer Suburban Cars",
@@ -372,36 +342,6 @@ export const HISTORY_EVENTS: GameEvent[] = [
     ],
   },
   {
-    id: "eba_2004",
-    date: d(2004, 7),
-    title: "Enterprise Agreement",
-    category: "industrial",
-    body: (s) =>
-      "The rail unions have tabled their claim for the new enterprise agreement: a solid pay rise and hard limits on " +
-      "driver hours. Treasury's wages policy says 3% and not a cent more." +
-      (s.stats.morale < 30 ? "\n\nMorale is low, and the union delegates are spoiling for a fight." : ""),
-    choices: [
-      {
-        label: "Generous deal: pay rise and fatigue limits",
-        detail: "Adds $2M a month to wages. Treasury will be unhappy.",
-        tags: ["negotiation"],
-        effects: { morale: 10, govt: -4, flags: { wageDeal: 2 } },
-      },
-      {
-        label: "Productivity deal: pay rise in exchange for flexible rostering",
-        detail: "Adds $1M a month. Takes skill to land.",
-        tags: ["negotiation"],
-        effects: { morale: 4, crew: 5, govt: 1, flags: { wageDeal: 1 } },
-      },
-      {
-        label: "Hold the line at 3%",
-        tags: ["politics"],
-        effects: { govt: 5, morale: -8 },
-        followUp: { eventId: "strike", inMonths: 2 },
-      },
-    ],
-  },
-  {
     id: "clearways",
     date: d(2004, 10),
     title: "Rail Clearways",
@@ -502,32 +442,6 @@ export const HISTORY_EVENTS: GameEvent[] = [
         label: "Defer the decision",
         effects: { govt: -3, culture: -3 },
         followUp: { eventId: "atp_tender_again", inMonths: 12 },
-      },
-    ],
-  },
-  {
-    id: "timetable_2005",
-    date: d(2005, 6),
-    title: "A Timetable That Works",
-    category: "operations",
-    body: (s) =>
-      `On-time running is ${Math.round(70 + (s.systems.signalling - 50) * 0.25)}-ish on a good week. Planners have ` +
-      "drafted a new timetable for September. The honest version runs slightly fewer trains with more recovery time, " +
-      "so one late train no longer ruins a line.",
-    choices: [
-      {
-        label: "Adopt the reliability timetable",
-        detail: "Fewer trains, far fewer delays. Commuters will complain first, then notice.",
-        effects: { trust: -4, morale: 3, flags: { reliabilityTimetable: true } },
-      },
-      {
-        label: "Keep the current timetable",
-        effects: { morale: -1 },
-      },
-      {
-        label: "Run more trains, not fewer",
-        detail: "Popular now. The network may not cope.",
-        effects: { trust: 3, govt: 2, track: -3, signalling: -3, crew: -5 },
       },
     ],
   },

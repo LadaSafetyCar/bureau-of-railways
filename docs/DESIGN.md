@@ -19,6 +19,7 @@ Starting stats: **Safety 28, Public Trust 35, Workforce Morale 30, Government Co
 2. **Content is data.** Events, tenders, traits and history live in `src/content/`, separate from the rules.
 3. **Text-first, 2D only.** The look is a management screen in the style of Motorsport Manager: panels, tables, bars and trend lines. No 3D.
 4. **Lasting gains come from the network.** Event choices give one-off shocks, but the headline stats drift toward what the network actually supports.
+6. **Manage systems, don't pick letters.** The core loop is setting dials (timetable, maintenance, crews, budget, pay offers, delegation) and watching outcomes emerge, as in Football Manager and Motorsport Manager. Decision cards are kept for the big historic moments.
 5. **Hard to max out.** Gains shrink as a stat climbs (a +10 at 28 lands as about +12, at 80 about +4), so World Class takes the whole campaign. This is a response to the Gemini playthroughs, where stats hit 100% within a few years.
 
 ## The turn loop
@@ -27,7 +28,7 @@ The player is on **the desk**, a single main screen showing:
 
 - the 4 headline stats (exact numbers, trend lines)
 - the network panel (hidden systems shown as bands: Critical, Poor, Fair, Good, Excellent)
-- standing policies
+- the operating plan (timetable, maintenance, workforce and budget dials), each with a live forecast
 - active projects
 - news, fleet and budget tabs
 
@@ -35,11 +36,26 @@ Pressing **Continue** advances month by month until something needs the player, 
 
 | Interrupt | When |
 | --- | --- |
-| Event card | Scheduled history, follow-ups from earlier choices, conditional pool events, random incidents |
+| Event card | Scheduled history, follow-ups from earlier choices, serious incidents, and any routine event in an area you handle personally |
 | Tender | An event card with a bids table of real train or signalling models |
 | Fiscal audit | Every January: the year in review, the Treasury capital grant, fleet and standards (from the Gem's annual audit) |
 | Election | Realist mode, on the real election dates |
 | Ending | End of the slice (March 2007) or the campaign (December 2026) |
+
+## Management systems (v0.6)
+
+The month is run from dials, not from A/B/C cards. Each plan screen shows a forecast (next month and once settled) before you press Apply.
+
+| System | Screen | Dials | What emerges |
+| --- | --- | --- | --- |
+| Timetable | Operations | Peak services (85-115% of 2003), recovery time (0-8%) | On-time running, fares, crowding, crews needed |
+| Maintenance plan | Operations | Track & signals budget, fleet budget, weekend trackwork closures | Where track, signalling and fleet settle. Money without closures is partly wasted; closures cost trust |
+| Workforce | Workforce | Trainee intake (qualify after about a year), overtime cap, training days | Qualified crews, roster coverage, fatigue, the crew system, morale and safety |
+| Programmes and fares | Finances | Safety programme, customer service, fares vs inflation | Safety culture, trust, revenue |
+| Bargaining table | Workforce | Pay rise, rostering flexibility, fatigue limits, length of deal | The union's chance of accepting (shown live), strikes if the deadline passes, wage bill, Minister's mood |
+| Delegation | Staff | Per area: handle personally, or an executive's standing orders (safety first, keep trains moving, protect the budget, protect our standing, look after our people) | Routine events are decided by the executive and reported in the inbox; outcomes scale with their ability |
+
+Enterprise agreement talks open in June 2004 and again when each deal runs out. A furious union opens a dispute at the same table. Former decision cards that were really management questions (Not Enough Drivers, Enterprise Agreement, A Timetable That Works, Rolling Stoppages) are now briefing memos or negotiations that point at the dials.
 
 ## People, inbox and the Board (Football Manager layer)
 
@@ -149,33 +165,34 @@ Each month every system moves 2% of the way (3% for crews) toward an equilibrium
 | System | Start | Equilibrium |
 | --- | --- | --- |
 | Signalling | 40 | 38 |
-| Track | 50 | 36 / 48 / 60 under lean, standard and intensive maintenance |
-| Fleet | 45 | 56, minus up to 30 as the fleet ages past 30 years, ±7 for maintenance |
-| Crews | 55 | 35 / 55 / 72 under freeze, steady and expand recruitment |
-| Safety culture | 15 | no drift; slips when Morale is below 30 |
+| Signalling (plan) | | plus half the track maintenance effect |
+| Track | 50 | 48 at $30M a month with 2 weekend closures; a concave curve in effective spend (budget × closure efficiency) |
+| Fleet | 45 | 56, minus up to 30 as the fleet ages past 30 years, plus a concave curve in fleet budget (old fleets need more) |
+| Crews | 55 | 55 + 220 × (roster coverage − 1.045), where coverage = crews on the roster with overtime ÷ crews the timetable needs |
+| Safety culture | 15 | no drift; slips when Morale is below 30; training days and the safety programme build it |
 
 A completed project raises a system. Half of that gain is also added permanently to the system's equilibrium (new assets). Anything above the equilibrium slowly wears back down, so excellence needs continuous renewal.
 
 ### On-time running
 
-70 + weighted gaps of the systems from 50, +6 with the reliability timetable, +4 after Clearways. Clamped to 40-98.
+70 + weighted gaps of the systems from 50, plus the timetable (recovery time adds up to about +6; each extra % of services costs about 0.3, more on weak signalling), +4 after Clearways. Clamped to 40-98.
 
 ### Drift
 
 Each month every headline stat moves 5% of the way toward a target:
 
 - Safety: culture, signalling, track and fleet.
-- Trust: 20 + 1.5 × (on-time − 75) + 0.35 × safety, adjusted for fare policy.
-- Morale: recruitment, maintenance, crew shortage, culture, and pride when on-time running is above 85%.
+- Trust: 20 + 1.5 × (on-time − 75) + 0.35 × safety, adjusted for services, slow timetables, weekend closures, fares, customer service and strikes.
+- Morale: fatigue, roster coverage, training, fleet upkeep, crew shortage, culture, and pride when on-time running is above 85%.
 - Govt Confidence: trust, safety, the government's rail attitude, and a heavy penalty for being in deficit.
 
 ### Money ($M a month)
 
 The month's balance is:
 
-> fares + subsidy (118) − staff (95 plus overtime) − maintenance (45) − zoo-fleet penalty − projects
+> fares + subsidy (118) − staff (90 plus crews, trainees, overtime and wage deals) − maintenance (plan, $45M by default) − programmes (plan, $5M by default) − zoo-fleet penalty − projects
 
-- Fares depend on on-time running, trust and fare policy.
+- Fares depend on on-time running, trust, services run and fares vs inflation.
 - The zoo-fleet penalty is $1.5M for each manufacturer family beyond two.
 - Every January Treasury adds a capital grant of 15 + 0.9 × Govt + 0.4 × rail attitude.
 
@@ -187,7 +204,7 @@ Projects bill monthly, can slip a month at a time (each slip costs another month
 
 Each month there are seeded rolls:
 
-- a serious incident, more likely as Safety falls
+- a serious incident, more likely as Safety falls and fatigue rises
 - a minor meltdown, more likely as on-time running falls
 - otherwise a pool event
 

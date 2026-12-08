@@ -7,33 +7,6 @@ const isSummer = (m: number) => m === 12 || m === 1 || m === 2;
 
 export const FOLLOW_UP_EVENTS: GameEvent[] = [
   {
-    id: "strike",
-    manual: true,
-    title: "Rolling Stoppages",
-    category: "industrial",
-    body:
-      "The unions have walked. Four-hour stoppages roll across the network, one line at a time, and the Premier wants " +
-      "it over before the weekend.",
-    choices: [
-      {
-        label: "Concede most of the claim",
-        tags: ["negotiation"],
-        effects: { morale: 6, govt: -5, trust: 2, flags: { wageDeal: 1.5 } },
-      },
-      {
-        label: "Take it to the Industrial Relations Commission",
-        effects: { trust: -6, morale: -4, govt: 3, cash: -6 },
-      },
-      {
-        label: "Meet the union leadership privately and find a middle path",
-        tags: ["negotiation"],
-        available: (s) => s.ceo.background === "unionist" || s.ceo.character === "dealmaker",
-        lockedReason: "Needs a Former Union Organiser or a Dealmaker.",
-        effects: { morale: 5, govt: 1, flags: { wageDeal: 0.8 } },
-      },
-    ],
-  },
-  {
     id: "tcard_again",
     manual: true,
     title: "Smartcard: Still Not Working",

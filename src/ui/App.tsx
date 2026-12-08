@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import {
   acknowledge, advance, answerPressConference, beginResearch, buildFacility, choose, deleteDesign, orderFleet, saveDesign, peopleAction, startLineWork, decideContract, findCandidates, hireCandidate, markRead, newGame, renameFleetClass,
-  sackStaff, setPolicies, type NewGameConfig,
+  sackStaff, setDelegation, setPlan, submitOffer, type NewGameConfig,
 } from "../engine/game";
 import type { AppliedDeltas } from "../engine/effects";
 import { eventById } from "../engine/sim";
-import type { GameState, Policies, Role } from "../engine/types";
+import type { GameState, Role } from "../engine/types";
 import { Shell, type ScreenId } from "./Shell";
 import { Setup } from "./Setup";
 import { autosave, clearAutosave, importSave, loadAutosave } from "./storage";
@@ -26,6 +26,7 @@ export function App() {
   const [skipped, setSkipped] = useState(0);
   const [view, setView] = useState<ScreenId>("inbox");
   const [peopleMessage, setPeopleMessage] = useState("");
+  const [offerMessage, setOfferMessage] = useState("");
   const [saved] = useState(() => loadAutosave());
   const fileRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState("");
@@ -120,7 +121,13 @@ export function App() {
       onAcknowledge={() => { setResult(null); setGame(acknowledge(game)); }}
       onContract={(renew) => setGame(decideContract(game, renew))}
       onDismissResult={() => setResult(null)}
-      onPolicies={(p: Partial<Policies>) => setGame(setPolicies(game, p))}
+      onPlan={(p) => setGame(setPlan(game, p))}
+      onDelegate={(r, d) => setGame(setDelegation(game, r, d))}
+      onOffer={(o) => {
+        try { const r = submitOffer(game, o); setOfferMessage(r.message); setGame(r.state); }
+        catch (e) { setOfferMessage(e instanceof Error ? e.message : String(e)); }
+      }}
+      offerMessage={offerMessage}
       onRename={(id, name) => setGame(renameFleetClass(game, id, name))}
       onSearch={(r: Role) => setGame(findCandidates(game, r))}
       onHire={(r: Role, id: string) => setGame(hireCandidate(game, r, id))}

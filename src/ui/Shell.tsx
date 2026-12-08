@@ -11,7 +11,8 @@ import { score } from "../engine/score";
 import { rating, ROLE_INFO, ROLES, stars } from "../engine/staff";
 import type { LineWork } from "../engine/lines";
 import type { PeopleAction } from "../engine/people";
-import type { FacilityId, GameDate, GameState, HeadlineStat, Policies, PressTone, Role, SystemStat, TrainDesign } from "../engine/types";
+import type { Delegation, FacilityId, GameDate, GameState, HeadlineStat, Offer, OpsPlan, PressTone, Remit, Role, SystemStat, TrainDesign } from "../engine/types";
+import { BudgetDials, DelegationPanel, OperationsScreen, WorkforceScreen } from "./PlanScreens";
 import { DesignerScreen } from "./Designer";
 import { HQScreen, LinesPanel, StakeholdersScreen } from "./MoreScreens";
 import type { LastResult } from "./App";
@@ -21,7 +22,7 @@ import { Sparkline } from "./Sparkline";
 import { StaffScreen } from "./StaffView";
 import { exportSave, importSave } from "./storage";
 
-export type ScreenId = "home" | "inbox" | "staff" | "network" | "ops" | "fleet" | "designer" | "projects" | "hq" | "people" | "finances" | "board";
+export type ScreenId = "home" | "inbox" | "staff" | "network" | "ops" | "workforce" | "fleet" | "designer" | "projects" | "hq" | "people" | "finances" | "board";
 
 const NAV: { id: ScreenId; label: string; icon: string }[] = [
   { id: "home", label: "Home", icon: "⌂" },
@@ -29,6 +30,7 @@ const NAV: { id: ScreenId; label: string; icon: string }[] = [
   { id: "staff", label: "Staff", icon: "☺" },
   { id: "network", label: "Network map", icon: "⇄" },
   { id: "ops", label: "Operations", icon: "⚙" },
+  { id: "workforce", label: "Workforce", icon: "☰" },
   { id: "fleet", label: "Fleet", icon: "▤" },
   { id: "designer", label: "Train designer", icon: "✎" },
   { id: "projects", label: "Projects", icon: "⚒" },
@@ -67,7 +69,10 @@ export interface ShellProps {
   onAcknowledge: () => void;
   onContract: (renew: boolean) => void;
   onDismissResult: () => void;
-  onPolicies: (p: Partial<Policies>) => void;
+  onPlan: (p: Partial<OpsPlan>) => void;
+  onDelegate: (r: Remit, d: Partial<Delegation>) => void;
+  onOffer: (o: Offer) => void;
+  offerMessage: string;
   onRename: (id: string, name: string) => void;
   onSearch: (r: Role) => void;
   onHire: (r: Role, id: string) => void;
@@ -160,15 +165,17 @@ export function Shell(p: ShellProps) {
       <main className="content">
         {p.screen === "home" && <Home {...p} />}
         {p.screen === "inbox" && <Inbox {...p} />}
-        {p.screen === "staff" && <StaffScreen game={s} onSearch={p.onSearch} onHire={p.onHire} onSack={p.onSack} />}
+        {p.screen === "staff" && <StaffScreen game={s} onSearch={p.onSearch} onHire={p.onHire} onSack={p.onSack}
+          delegation={<DelegationPanel game={s} onDelegate={p.onDelegate} />} />}
         {p.screen === "network" && <LinesPanel game={s} onWork={p.onLineWork} />}
-        {p.screen === "ops" && <Network {...p} />}
+        {p.screen === "ops" && <><OperationsScreen game={s} onPlan={p.onPlan} /><Network {...p} /></>}
+        {p.screen === "workforce" && <WorkforceScreen game={s} onPlan={p.onPlan} onOffer={p.onOffer} offerMessage={p.offerMessage} />}
         {p.screen === "hq" && <HQScreen game={s} onBuild={p.onBuild} onResearch={p.onResearch} />}
         {p.screen === "people" && <StakeholdersScreen game={s} onAction={p.onPeople} lastMessage={p.peopleMessage} />}
         {p.screen === "fleet" && <Fleet {...p} />}
         {p.screen === "designer" && <DesignerScreen game={s} onSave={p.onSaveDesign} onDelete={p.onDeleteDesign} onOrder={p.onOrderFleet} />}
         {p.screen === "projects" && <Projects game={s} />}
-        {p.screen === "finances" && <Finances game={s} />}
+        {p.screen === "finances" && <Finances game={s} onPlan={p.onPlan} />}
         {p.screen === "board" && <Board game={s} />}
       </main>
     </div>
@@ -209,7 +216,7 @@ function Home(p: ShellProps) {
             </div>
           ) : (
             <div className="callout calm">
-              <span>{p.skipped > 1 ? `${p.skipped} months passed quietly.` : "Nothing urgent on your desk."} Adjust policies or staff, then press Continue.</span>
+              <span>{p.skipped > 1 ? `${p.skipped} months passed quietly.` : "Nothing urgent on your desk."} Adjust your plan, staff or orders, then press Continue.</span>
               <button className="primary" onClick={p.onContinue}>Continue ›</button>
             </div>
           )}
@@ -353,39 +360,16 @@ function Network(p: ShellProps) {
         <LineChart data={s.history} series={[{ label: "On-time running %", key: "otp", color: "#46c27c" }]} min={40} max={100} height={130} />
       </div>
       <div className="panel">
-        <h2>Standing policies</h2>
-        <p className="muted small">Like tactics: set them once and they shape every month until you change them.</p>
-        <PolicySelect label="Maintenance" value={s.policies.maintenance}
-          options={[["lean", "Lean (saves $5M/mo, track wears down)"], ["standard", "Standard"], ["intensive", "Intensive (+$6M/mo, track holds up)"]]}
-          onChange={(v) => p.onPolicies({ maintenance: v as Policies["maintenance"] })} />
-        <PolicySelect label="Recruitment" value={s.policies.recruitment}
-          options={[["freeze", "Freeze (saves $1.5M/mo, crews shrink)"], ["steady", "Steady"], ["expand", "Expand (+$3M/mo, crews grow)"]]}
-          onChange={(v) => p.onPolicies({ recruitment: v as Policies["recruitment"] })} />
-        <PolicySelect label="Fares" value={s.policies.fares}
-          options={[["freeze", "Freeze (popular, less revenue)"], ["cpi", "Rise with inflation"], ["above", "Above inflation (more revenue, less trust)"]]}
-          onChange={(v) => p.onPolicies({ fares: v as Policies["fares"] })} />
         <h2>Standards</h2>
         <ul className="plain">
           <li>Standard gauge (1435 mm)</li>
           <li>1500 V DC overhead</li>
           <li>Train protection: {s.flags.atp ? String(s.flags.atp).toUpperCase() : "none"}</li>
-          <li>Timetable: {s.flags.reliabilityTimetable ? "reliability timetable" : "legacy timetable"}</li>
+          <li>Timetable: {s.plan.serviceLevel}% services, {s.plan.recovery}% recovery time</li>
+          <li>Workforce: {s.workforce.crews.toLocaleString()} qualified crews, fatigue {Math.round(s.workforce.fatigue)}</li>
         </ul>
       </div>
     </div>
-  );
-}
-
-function PolicySelect({ label, value, options, onChange }: {
-  label: string; value: string; options: [string, string][]; onChange: (v: string) => void;
-}) {
-  return (
-    <label className="policy">
-      <span>{label}</span>
-      <select value={value} onChange={(e) => onChange(e.target.value)}>
-        {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-      </select>
-    </label>
   );
 }
 
@@ -477,11 +461,11 @@ function Projects({ game: s }: { game: GameState }) {
 
 // ---------- Finances ----------
 
-function Finances({ game: s }: { game: GameState }) {
+function Finances({ game: s, onPlan }: { game: GameState; onPlan: (p: Partial<OpsPlan>) => void }) {
   const b = budget(s);
   const rows: [string, number][] = [
     ["Fares", b.fares], ["Government operating subsidy", b.subsidy], ["Staff (incl. overtime and executives)", -b.staff],
-    ["Maintenance", -b.maintenance], ["Zoo fleet penalty", -b.zoo], ["Projects", -b.projects], ["Extra peak services", -b.services],
+    ["Maintenance (track, signals, fleet)", -b.maintenance], ["Safety programme and customer service", -b.programmes], ["Zoo fleet penalty", -b.zoo], ["Projects", -b.projects], ["Extra peak services", -b.services],
     ["HQ facility upkeep", -b.facilities], ["Research savings and licences", b.research], ["CFO efficiency", b.efficiency],
   ];
   return (
@@ -496,9 +480,12 @@ function Finances({ game: s }: { game: GameState }) {
         </table>
         <p className="muted small">Every January Treasury adds a capital grant; last one ${String(s.flags.lastGrant ?? "-")}M. It grows with Government Confidence.</p>
       </div>
-      <div className="panel">
-        <h2>Cash reserve</h2>
-        <LineChart data={s.history} series={[{ label: "Cash $M", key: "cash", color: "#f2b705" }]} height={180} />
+      <div className="col">
+        <div className="panel">
+          <h2>Cash reserve</h2>
+          <LineChart data={s.history} series={[{ label: "Cash $M", key: "cash", color: "#f2b705" }]} height={180} />
+        </div>
+        <BudgetDials game={s} onPlan={onPlan} />
       </div>
     </div>
   );

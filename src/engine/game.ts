@@ -3,18 +3,24 @@
 import { INITIAL_FLEET } from "../content/fleet";
 import { GOVERNMENT_DEFAULTS, LABOR_SINCE, START, SLICE_END } from "../content/history";
 import { TRAITS } from "../content/traits";
-import { addMonths, monthIndex } from "./dates";
-import { applyEffects, AppliedDeltas, clamp, costMultiplier, round1 } from "./effects";
+import { monthIndex, sameMonth } from "./dates";
+import { applyEffects, AppliedDeltas, clamp } from "./effects";
 import { seedFromString } from "./rng";
+import { applyChoice, startProject } from "./choices";
+export { startProject };
 import { eventById, snapshot, tickMonth } from "./sim";
 import { setObjectives } from "./board";
 import { fire, hire, initialTeam, mail, renewContract, searchCandidates, senderFor } from "./staff";
 import { designFrozen, orderBlocked, orderSpec, rateDesign } from "./trains";
 import { facilityBlocked, facilitySpec, initialFacilities, startResearch } from "./hq";
 import { initialLines, lineWorkBlocked, lineWorkSpec, type LineWork } from "./lines";
-import { adjustUnion, answerPress, doAction, newMinister, newUnionLeader, reactToChoice, type PeopleAction } from "./people";
-import type { FacilityId, PressTone, ProjectSpec, Role, TrainDesign } from "./types";
-import type { Choice, GameDate, GameState, Mode, Policies } from "./types";
+import { adjustUnion, answerPress, doAction, newMinister, newUnionLeader, type PeopleAction } from "./people";
+import type { FacilityId, PressTone, Role, TrainDesign } from "./types";
+import type { Choice, Delegation, GameDate, GameState, Mode, Offer, OpsPlan, Remit } from "./types";
+import { DEFAULT_PLAN, initialWorkforce, normalisePlan, planFromPolicies } from "./plan";
+import { DEFAULT_DELEGATION } from "./delegation";
+import { makeOffer, type OfferResult } from "./negotiation";
+import { MEMOS } from "../content/memos";
 
 export interface NewGameConfig {
   ceoName: string;
@@ -41,7 +47,10 @@ export function newGame(cfg: NewGameConfig): GameState {
     cash: 300,
     government: { party: "Labor", railAttitude: GOVERNMENT_DEFAULTS.Labor.railAttitude, since: LABOR_SINCE },
     railShocks: [],
-    policies: { maintenance: "standard", recruitment: "steady", fares: "cpi" },
+    plan: { ...DEFAULT_PLAN },
+    workforce: initialWorkforce(START),
+    delegation: structuredClone(DEFAULT_DELEGATION),
+    deals: [],
     fleet: INITIAL_FLEET.map((f) => ({ ...f })),
     designs: [],
     projects: [],
@@ -76,6 +85,9 @@ export function newGame(cfg: NewGameConfig): GameState {
   s.minister = newMinister(s);
   s.union = newUnionLeader(s);
   setObjectives(s);
+  for (const m of MEMOS) {
+    if (sameMonth(m.date, s.date)) mail(s, senderFor(s, m.role), m.subject, typeof m.body === "function" ? m.body(s) : m.body, m.tone ?? "neutral");
+  }
   mail(s, "Chair of the RailCorp Board", "Welcome, and our expectations",
     "Thank you for taking this on at the worst possible moment. The Board will review your performance every January. " +
     "For this first year we expect you to:\n\n" + s.board.objectives.map((o) => `• ${o.text}`).join("\n") +
@@ -122,16 +134,8 @@ export function choose(state: GameState, choiceIndex: number): ChoiceResult {
   if (!choice) throw new Error(`Bad choice ${choiceIndex} for ${ev.id}`);
   if (!choiceAvailable(s, choice)) throw new Error(`Choice not available: ${choice.label}`);
 
-  const tags = [...(choice.tags ?? []), ev.category];
-  const applied = choice.effects ? applyEffects(s, choice.effects, { tags }) : {};
-  reactToChoice(s, ev, choice);
-
-  if (choice.project) startProject(s, choice.project, tags);
-  if (choice.followUp) {
-    s.followUps.push({ eventId: choice.followUp.eventId, date: addMonths(s.date, choice.followUp.inMonths) });
-  }
+  const applied = applyChoice(s, ev, choice);
   s.news.unshift({ date: { ...s.date }, text: `${ev.title}: ${choice.label}.`, tone: "neutral" });
-  (s.fired[ev.id] ??= []).push({ ...s.date });
   s.queue.shift();
   return { state: s, applied, outcome: choice.outcome };
 }
@@ -162,25 +166,6 @@ export function decideContract(state: GameState, renew: boolean): GameState {
   if (role) renewContract(s, role, renew);
   s.queue.shift();
   return s;
-}
-
-/** Starts a multi-month project; cost is adjusted by traits and staff. */
-export function startProject(s: GameState, p: ProjectSpec, tags: string[] = []) {
-  const total = p.totalCost * costMultiplier(s, [...(p.tags ?? []), ...tags, "project"]);
-  s.projects.push({
-    id: p.id,
-    name: p.name,
-    tags: p.tags ?? [],
-    monthsTotal: p.months,
-    monthsLeft: p.months,
-    monthlyCost: round1(total / p.months),
-    delayRisk: p.delayRisk ?? 0.05,
-    delays: 0,
-    startedOn: { ...s.date },
-    onComplete: p.onComplete,
-    legacy: p.legacy,
-  });
-  s.news.unshift({ date: { ...s.date }, text: `Project started: ${p.name} ($${Math.round(total)}M over ${p.months} months).`, tone: "neutral" });
 }
 
 export function startLineWork(state: GameState, lineId: string, work: LineWork): GameState {
@@ -279,10 +264,25 @@ export function markRead(state: GameState, id?: number): GameState {
   return s;
 }
 
-export function setPolicies(state: GameState, policies: Partial<Policies>): GameState {
+/** Change any of the operating plan's dials. Values are clamped to their ranges. */
+export function setPlan(state: GameState, plan: Partial<OpsPlan>): GameState {
   const s = clone(state);
-  s.policies = { ...s.policies, ...policies };
+  s.plan = normalisePlan(plan, s.plan);
   return s;
+}
+
+/** Hand a remit to its executive under a stance, or take it back personally. */
+export function setDelegation(state: GameState, remit: Remit, d: Partial<Delegation>): GameState {
+  const s = clone(state);
+  s.delegation[remit] = { ...s.delegation[remit], ...d };
+  return s;
+}
+
+/** Put an offer to the union at the bargaining table. */
+export function submitOffer(state: GameState, o: Offer): { state: GameState } & OfferResult {
+  const s = clone(state);
+  const r = makeOffer(s, o);
+  return { state: s, ...r };
 }
 
 /** Renames a train class. The real model name is kept in `model`. Empty name restores it. */
@@ -329,6 +329,15 @@ export function deserialize(text: string): GameState {
   s.cooldowns ??= {};
   s.designs ??= [];
   s.railShocks ??= [];
+  // Saves from before the operating plan (v0.6): map the old policies onto the dials.
+  if (!s.plan) {
+    s.plan = planFromPolicies(s.policies, s.flags);
+    s.workforce = initialWorkforce(s.date);
+    s.delegation = structuredClone(DEFAULT_DELEGATION);
+    s.deals = [];
+    delete s.policies;
+    s.queue = s.queue.filter((q) => !(q.kind === "event" && ["strike", "eba_2004", "driver_shortage", "timetable_2005"].includes(q.eventId)));
+  }
   s.government.since ??= s.government.party === "Labor" ? LABOR_SINCE : 2003;
   for (const k of Object.keys(s.stats) as (keyof typeof s.stats)[]) s.stats[k] = clamp(s.stats[k]);
   return s;

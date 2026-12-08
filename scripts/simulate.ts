@@ -4,7 +4,7 @@
 import {
   orderFleet, saveDesign,
   acknowledge, advance, answerPressConference, beginResearch, buildFacility, choiceAvailable, choose, decideContract,
-  findCandidates, hireCandidate, newGame, setPolicies, startLineWork,
+  findCandidates, hireCandidate, newGame, setPlan, startLineWork, submitOffer,
 } from "../src/engine/game";
 import { FACILITIES, RESEARCH } from "../src/content/hq";
 import { LINES } from "../src/content/lines";
@@ -14,10 +14,14 @@ import { rating, ROLES } from "../src/engine/staff";
 import { CAMPAIGN_END } from "../src/content/history";
 import { addMonths, monthIndex } from "../src/engine/dates";
 import { formatDate } from "../src/engine/dates";
-import { eventById, oldFleetShare } from "../src/engine/sim";
+import { budget, eventById, oldFleetShare, otp } from "../src/engine/sim";
+
+const cardsSeen = (s: GameState) => Number(s.flags.cardsSeen ?? 0);
 import { rateDesign, suggestDesign } from "../src/engine/trains";
 import { score } from "../src/engine/score";
 import type { GameState } from "../src/engine/types";
+import { coverage } from "../src/engine/plan";
+import { acceptChance } from "../src/engine/negotiation";
 
 type Strategy = (s: GameState, n: number, game: number) => number;
 
@@ -27,7 +31,7 @@ const strategies: Record<string, Strategy> = {
   random: (s, n, g) => (s.date.year * 13 + s.date.month * 7 + g) % n,
 };
 
-export interface PlayOptions { full?: boolean; managePolicies?: boolean }
+export interface PlayOptions { full?: boolean; managePolicies?: boolean; bargain?: Bargain }
 
 /** Best-play bot investments: HQ, research and the worst line, when the cash allows. */
 // For ablation runs: SIM_SKIP=hq,research,lines turns parts of the best bot's investing off.
@@ -63,15 +67,44 @@ function invest(s: GameState): GameState {
   return s;
 }
 
-/** Best-play bot policies: spend on maintenance and crews when the cash allows. */
+/** Best-play bot plan: spend on maintenance, crews and programmes when the cash allows. */
 function manage(s: GameState): GameState {
   s = invest(s);
-  const rich = s.cash > 150, poor = s.cash < 40;
-  return setPolicies(s, {
-    maintenance: rich ? "intensive" : poor ? "lean" : "standard",
-    recruitment: rich || s.systems.crew < 50 ? "expand" : poor ? "freeze" : "steady",
-    fares: "cpi",
+  const net = budget(s).net;
+  const rich = s.cash > 200 && net > -8, poor = s.cash < 60 || net < -15;
+  const flush = s.cash > 300;
+  const cov = coverage(s);
+  return setPlan(s, {
+    serviceLevel: Number(process.env.SIM_SL ?? 96),
+    recovery: Number(process.env.SIM_REC ?? 6),
+    infraBudget: flush ? 44 : rich ? 38 : poor ? 27 : 32,
+    fleetBudget: flush ? 22 : rich ? 19 : poor ? 12 : 15,
+    possessions: 3,
+    intake: cov < 1.02 ? 35 : cov < 1.07 ? 22 : 12,
+    overtimeCap: cov < 0.97 ? 13 : 10,
+    training: flush ? 8 : rich ? 6 : 5,
+    safetyBudget: flush ? 8 : rich ? 5 : poor ? 1 : 3,
+    customerBudget: flush ? 8 : rich ? 5 : poor ? 2 : 3,
+    fareChange: poor ? 2 : 0,
   });
+}
+
+/** How each bot bargains: "claim" offers what the union asks, "hard" holds at policy, "smart" finds the cheapest likely deal. */
+type Bargain = "claim" | "hard" | "smart" | "random";
+
+function bargain(s: GameState, style: Bargain, g: number): GameState {
+  const n = s.negotiation;
+  if (!n || n.lastOfferMonth === monthIndex(s.date)) return s;
+  let offer = { ...n.claim };
+  if (style === "hard") offer = { ...n.claim, wage: n.status === "action" && n.actionMonths > 3 ? n.claim.wage : 3, fatigueLimits: false };
+  if (style === "random") offer = { ...n.claim, wage: 3 + ((s.date.month + g) % 4) * 0.5 };
+  if (style === "smart") {
+    for (let w = 2.5; w <= 7; w += 0.25) {
+      offer = { ...n.claim, wage: w };
+      if (acceptChance(s, offer) >= 0.7) break;
+    }
+  }
+  return submitOffer(s, offer).state;
 }
 
 /** Bots fill any vacancy with the best of three candidates. */
@@ -117,9 +150,17 @@ export const lookahead: Strategy = (s, _n) => {
 
 export function play(seed: number, strat: Strategy, verbose = false, bg = "engineer", ch = "straight", opts: PlayOptions = {}) {
   let s = newGame({ ceoName: "Bot", background: bg, character: ch, mode: "realist", seed, endDate: opts.full ? CAMPAIGN_END : undefined });
+  // SIM_PERSONAL=1 makes the best bot handle every routine event itself, to measure what delegation costs.
+  if (opts.managePolicies && process.env.SIM_PERSONAL) for (const r of Object.keys(s.delegation) as (keyof typeof s.delegation)[]) s.delegation[r].personal = true;
   for (let guard = 0; guard < 3000 && !s.over; guard++) {
     const top = s.queue[0];
-    if (!top) { s = fillVacancies(s); if (opts.managePolicies) s = manage(s); s = advance(s); continue; }
+    if (!top) {
+      s = fillVacancies(s);
+      if (opts.managePolicies) s = manage(s);
+      s = bargain(s, opts.bargain ?? "claim", seed);
+      s = advance(s);
+      continue;
+    }
     if (top.kind === "contract") { s = decideContract(s, true); continue; }
     if (top.kind === "press") { s = answerPressConference(s, ["honest", "honest", "honest"]).state; continue; }
     if (top.kind === "event") {
@@ -128,6 +169,7 @@ export function play(seed: number, strat: Strategy, verbose = false, bg = "engin
       const pick = avail[strat(s, avail.length, seed) % avail.length][1];
       if (verbose) console.log(`${formatDate(s.date)}  ${ev.title} -> ${ev.choices[pick].label}`);
       s = choose(s, pick).state;
+      s.flags.cardsSeen = Number(s.flags.cardsSeen ?? 0) + 1;
     } else {
       if (verbose) console.log(`${formatDate(s.date)}  [${top.kind}] cash ${Math.round(s.cash)} ${JSON.stringify(s.stats)}`);
       s = acknowledge(s);
@@ -150,13 +192,14 @@ if (isMain && verbose) {
   const only = process.argv.find((a) => a.startsWith("only="))?.slice(5);
   for (const [name, strat, managed] of all.filter(([n]) => !only || n === only)) {
     const n = name === "best" ? 12 : 40;
-    const results = Array.from({ length: n }, (_, i) => play(i + 1, strat, false, "engineer", "straight", { full, managePolicies: managed }));
+    const style: Bargain = name === "best" ? "smart" : name === "last" ? "hard" : name === "random" ? "random" : "claim";
+    const results = Array.from({ length: n }, (_, i) => play(i + 1, strat, false, "engineer", "straight", { full, managePolicies: managed, bargain: style }));
     const avg = (f: (s: GameState) => number) => (results.reduce((n, s) => n + f(s), 0) / results.length).toFixed(1);
     const scores = results.map((s) => score(s).total);
     console.log(
       `${name.padEnd(7)} score avg ${avg((s) => score(s).total)} (min ${Math.min(...scores)}, max ${Math.max(...scores)}) | ` +
       `safety ${avg((s) => s.stats.safety)} trust ${avg((s) => s.stats.trust)} morale ${avg((s) => s.stats.morale)} ` +
-      `govt ${avg((s) => s.stats.govt)} cash ${avg((s) => s.cash)} | events ${avg((s) => Object.keys(s.fired).length)} | sacked ${results.filter((s) => s.sackedReason).length}/${n}`,
+      `govt ${avg((s) => s.stats.govt)} cash ${avg((s) => s.cash)} otp ${avg((s) => otp(s))} | cards ${avg((s) => s.history.length && cardsSeen(s))} delegated ${avg((s) => Number(s.flags.delegated ?? 0))} | sacked ${results.filter((s) => s.sackedReason).length}/${n}`,
     );
   }
 }

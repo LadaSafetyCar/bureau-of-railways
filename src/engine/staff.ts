@@ -199,13 +199,13 @@ const FOCUS: Record<Role, Record<string, number>> = {
   comms: { trust: 1.4, govt: 1, morale: 0.3, cash: 0.04 },
 };
 
-function hash(text: string): number {
+export function hash(text: string): number {
   let h = 2166136261;
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
   return (h >>> 0) / 4294967296;
 }
 
-function valueOf(c: Choice, focus: Record<string, number>): number {
+export function valueOf(c: Choice, focus: Record<string, number>): number {
   let v = 0;
   const add = (eff: Record<string, unknown> | undefined, scale: number) => {
     if (!eff) return;
